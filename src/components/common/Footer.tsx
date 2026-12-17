@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { ExternalLink } from 'lucide-react';
-import { VukaLogo } from './VukaLogo';
+import { RadarFeverLogo } from './RadarFeverLogo';
 import { LegalModal, LegalTab } from '../legal/LegalModal';
 
 export const Footer: React.FC = () => {
-  const { setAppViewMode } = useApp();
+  const { currentUser, setActiveTab, setIsAuthModalOpen, setAuthModalMode } = useApp();
   const [isLegalModalOpen, setIsLegalModalOpen] = useState(false);
   const [legalTab, setLegalTab] = useState<LegalTab>('PRIVACY');
 
@@ -14,173 +14,122 @@ export const Footer: React.FC = () => {
     setIsLegalModalOpen(true);
   };
 
+  const openDashboard = (tab: 'ACCOUNT' | 'ORGANIZER') => {
+    if (!currentUser) {
+      setAuthModalMode('LOGIN');
+      setIsAuthModalOpen(true);
+      return;
+    }
+    setActiveTab(tab);
+  };
+
   return (
-    <footer className="border-t border-[#D9D0C6] bg-white text-[#4A433D] py-16 px-4 sm:px-6 lg:px-8 mt-20">
-      <div className="max-w-7xl mx-auto">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-12">
-          {/* Brand Col */}
+    <footer className="border-t border-[#2B2B2B] bg-[#0A0A0A] text-[#A3A3A3] py-12 px-4 sm:px-6 lg:px-8 pb-24 md:pb-12 mt-16">
+      <div className="max-w-7xl mx-auto space-y-10">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           <div className="space-y-4">
             <button
               type="button"
               onClick={() => {
-                setAppViewMode('PUBLIC_LANDING');
+                setActiveTab('RADAR');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="text-left cursor-pointer"
+              className="text-left focus:outline-none"
+              aria-label="Retour au Radar"
             >
-              <VukaLogo size="md" />
+              <RadarFeverLogo variant="white" size="md" />
             </button>
-            <p className="text-sm text-[#7A7068] leading-relaxed font-normal">
-              Super App de billetterie, contrôle d'accès et paiement cashless 100% sans contact. Plateforme événementielle multi-événements accueillant festivals, concerts et salons en RDC (dont le Congo Food Week 6 en événement vedette).
+            <p className="text-sm text-[#A3A3A3] leading-relaxed">
+              Savoir ce qui se passe à Kinshasa, y entrer avec ton QR unique, et vivre la soirée en direct.
             </p>
           </div>
 
-          {/* Solutions */}
-          <div>
-            <h4 className="text-xs font-bold text-[#14110F] uppercase tracking-wider mb-4">
-              Solutions Événementielles
+          <div className="space-y-3">
+            <h4 className="font-heading text-xs font-semibold uppercase tracking-[0.06em] text-white">
+              Expérience RADAR FEVER
             </h4>
-            <ul className="space-y-2.5 text-sm">
+            <ul className="space-y-2 text-sm">
               <li>
                 <button
                   type="button"
-                  onClick={() => {
-                    setAppViewMode('ABOUT_PAGE');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="text-[#4A433D] hover:text-[#FF6A2B] transition cursor-pointer flex items-center gap-2 font-medium text-left"
+                  onClick={() => setActiveTab('RADAR')}
+                  className="hover:text-white transition-colors"
                 >
-                  <span className="w-2 h-2 rounded-full bg-[#FF6A2B]"></span>
-                  VUKA Ticket — Billetterie en ligne
+                  Radar des événements · Kinshasa
                 </button>
               </li>
               <li>
                 <button
                   type="button"
-                  onClick={() => {
-                    setAppViewMode('ABOUT_PAGE');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="text-[#4A433D] hover:text-[#FF6A2B] transition cursor-pointer flex items-center gap-2 font-medium text-left"
+                  onClick={() => openDashboard('ORGANIZER')}
+                  className="hover:text-white transition-colors"
                 >
-                  <span className="w-2 h-2 rounded-full bg-[#0E5A8A]"></span>
-                  VUKA Access — Contrôle d'accès RFID
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAppViewMode('ABOUT_PAGE');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="text-[#4A433D] hover:text-[#FF6A2B] transition cursor-pointer flex items-center gap-2 font-medium text-left"
-                >
-                  <span className="w-2 h-2 rounded-full bg-[#FFC21A]"></span>
-                  VUKA Pay — Portefeuille & Cashless
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAppViewMode('ABOUT_PAGE');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="text-[#4A433D] hover:text-[#FF6A2B] transition cursor-pointer flex items-center gap-2 font-medium text-left"
-                >
-                  <span className="w-2 h-2 rounded-full bg-[#14110F]"></span>
-                  VUKA POS — Terminaux Caisse Sunmi
+                  Espace Organisateur &amp; gestion d’événements
                 </button>
               </li>
             </ul>
           </div>
 
-          {/* Technologie & Infrastructures */}
-          <div>
-            <h4 className="text-xs font-bold text-[#14110F] uppercase tracking-wider mb-4">
-              Infrastructures
+          <div className="space-y-3">
+            <h4 className="font-heading text-xs font-semibold uppercase tracking-[0.06em] text-white">
+              Plateforme &amp; Règles
             </h4>
-            <ul className="space-y-2 text-xs text-[#7A7068] font-medium">
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#FF6A2B]"></span>
-                <span>Terminaux Android Sunmi V2S</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#FF6A2B]"></span>
-                <span>Double liaison Starlink redondante</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#FF6A2B]"></span>
-                <span>Puces MIFARE DESFire & QR Dynamique</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#FF6A2B]"></span>
-                <span>Passerelle M-Pesa Vodacom intégrée</span>
-              </li>
+            <ul className="space-y-2 text-sm text-[#A3A3A3]">
+              <li>Distributeurs officiels uniquement (QR nominatifs)</li>
+              <li>Remboursement uniquement en cas d’annulation ou report</li>
+              <li>Contrôle d’accès anti-passback en temps réel</li>
+              <li>Conformité Loi RDC n° 20/017 &amp; RGPD</li>
             </ul>
           </div>
         </div>
 
-        {/* Bottom Bar Épurée */}
-        <div className="pt-8 border-t border-[#D9D0C6] flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-[#7A7068]">
-          <p>© 2026 VUKA Pay. Tous droits réservés.</p>
-
-          {/* Liens Légaux & Conformité */}
-          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 font-medium">
+        <div className="pt-6 border-t border-[#2B2B2B] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4">
             <button
               type="button"
               onClick={() => {
-                setAppViewMode('ABOUT_PAGE');
+                setActiveTab('ABOUT');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="hover:text-[#14110F] hover:underline transition cursor-pointer"
+              className="text-white hover:text-[#FF2E4D] font-medium transition-colors"
             >
-              À Propos
+              À propos
             </button>
-            <span className="text-[#D9D0C6] hidden sm:inline">•</span>
             <button
               type="button"
               onClick={() => openLegal('PRIVACY')}
-              className="hover:text-[#14110F] hover:underline transition cursor-pointer"
+              className="hover:text-white transition-colors"
             >
-              Politique de Confidentialité
+              Confidentialité
             </button>
-            <span className="text-[#D9D0C6] hidden sm:inline">•</span>
             <button
               type="button"
               onClick={() => openLegal('TERMS')}
-              className="hover:text-[#14110F] hover:underline transition cursor-pointer"
+              className="hover:text-white transition-colors"
             >
-              Conditions Générales (CGU / CGV)
+              CGU / CGV
             </button>
-            <span className="text-[#D9D0C6] hidden sm:inline">•</span>
             <button
               type="button"
               onClick={() => openLegal('LEGAL_NOTICE')}
-              className="hover:text-[#14110F] hover:underline transition cursor-pointer"
+              className="hover:text-white transition-colors"
             >
-              Mentions Légales
+              Mentions légales
             </button>
           </div>
 
-          {/* Attribution MOKILI */}
-          <div className="flex items-center gap-1.5 font-medium">
-            <span>Propulsé par</span>
-            <a 
-              href="https://mokili.io" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="font-bold text-[#14110F] hover:text-[#FF6A2B] transition flex items-center gap-1"
-            >
-              <span>MOKILI</span>
-              <ExternalLink className="w-3 h-3 text-[#7A7068]" />
-            </a>
-          </div>
+          <a
+            href="https://mokili.io"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-white hover:text-[#FF2E4D] font-medium transition-colors"
+          >
+            <span>Propulsé par MOKILI</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
         </div>
       </div>
 
-      {/* Modal Légale & Conformité */}
       <LegalModal
         isOpen={isLegalModalOpen}
         initialTab={legalTab}

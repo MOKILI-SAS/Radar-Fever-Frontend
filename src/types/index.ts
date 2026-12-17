@@ -1,250 +1,198 @@
-// Rôles utilisateurs du système VUKA Pay (conformes RBAC MOKILI M02)
-export type UserRole = 
-  | 'PUBLIC'          // Visiteur vitrine / Acheteur web
-  | 'FESTIVALIER'     // Client porteur de billet & portefeuille cashless
-  | 'STAND_MANAGER'   // Exposant / Vendeur sur caisse POS (Sunmi V2S ou Mobile)
-  | 'STAFF_ACCESS'    // Agent de contrôle d'accès aux portes du festival
-  | 'SUPER_ADMIN';    // Administrateur général / Espace Organisateurs
+// Types officiels RADAR FEVER (Brief Developpeurs v1.0)
 
-// Modes de vue principaux de la plateforme
-export type AppViewMode = 
-  | 'PUBLIC_LANDING'    // Landing page Weezevent/Ticketmaster publique
-  | 'ABOUT_PAGE'        // Page interne À Propos (Comment ça marche, Tarifs, Solutions)
-  | 'CLIENT_PORTAL'     // Espace client & Dashboard festivalier
-  | 'BACKOFFICE_STAFF'; // Espace pro sécurisé (Caisse POS, Contrôle Accès, Admin)
+// Roles cumulatifs sur un meme compte utilisateur
+export type RadarRole = 'FESTIVALIER' | 'ORGANIZER' | 'DJ' | 'STANDIER' | 'ADMIN';
 
-// Modules du Backoffice Staff
-export type BackofficeModule = 
-  | 'POS_TERMINAL'     // Terminal de vente caisse 23 stands
-  | 'ACCESS_CONTROL'   // Scanners portes & contrôle anti-passback
-  | 'SUPER_ADMIN';     // Console Trésorerie, Payouts & Stocks
+// Navigation principale (Barre du bas : Radar, Rechercher, Billets, Compte + vues dediees)
+export type AppTab =
+  | 'RADAR'
+  | 'SEARCH'
+  | 'TICKETS'
+  | 'ACCOUNT'
+  | 'ORGANIZER'
+  | 'DJ_BOOTH'
+  | 'ABOUT';
 
-// Onglets du Dashboard Utilisateur
-export type ClientPortalTab = 
-  | 'OVERVIEW'        // Dashboard (Vue d'ensemble, mes chiffres)
-  | 'DASHBOARD'       // Alias Dashboard
-  | 'WALLET'          // Portefeuille Cashless & Recharges M-Pesa
-  | 'SCAN_PAY'        // Scanner Caméra QR pour Payer un stand/produit
-  | 'TICKETS'         // Mes Billets & Pass (avec quantité, partage WhatsApp unitaire, RFID)
-  | 'STAND_MERCHANT'  // Espace Marchand / Standier (Catalogue, QR produits, compta, CSV)
-  | 'ORGANIZER'       // Espace Organisateur (Créer événement, tarifs, marchands, compta, CSV)
-  | 'HISTORY'         // Historique & Reçus fiscaux
-  | 'VERIFY'          // Vérifier un Billet (Anti-Fraude)
-  | 'SETTINGS'        // Paramètres du Profil (Nom, téléphone, email, photo)
-  | 'PROFILE';        // Alias Profil
+// Communes de Kinshasa pour les filtres du Radar
+export type KinshasaCommune =
+  | 'Toutes les communes'
+  | 'Gombe'
+  | 'Ngaliema'
+  | 'Bandalungwa'
+  | 'Kalamu'
+  | 'Limete'
+  | 'Kintambo'
+  | 'Lingwala';
 
-// Compte utilisateur client festivalier
+// Genres musicaux pour les filtres & profils
+export type MusicGenre =
+  | 'Tous les genres'
+  | 'Afro House'
+  | 'Ndombolo'
+  | 'Amapiano'
+  | 'Afro Trap'
+  | 'Rumba'
+  | 'Hip-Hop'
+  | 'Électro'
+  | 'Live / Acoustic';
+
+export type DateFilter = 'ALL' | 'TODAY' | 'WEEKEND' | 'THIS_WEEK';
+
+export type EventActivityType =
+  | 'Événement'
+  | 'Donation'
+  | 'Concert'
+  | 'Festival'
+  | 'Conférence'
+  | 'É-vote';
+
+export type ActivityTypeFilter = 'Tous' | EventActivityType;
+
 export interface UserAccount {
   id: string;
   name: string;
+  pseudo: string;
   email: string;
   phone: string;
+  countryCode: string;
   avatarUrl?: string;
-  walletId: string;
+  preferredGenres: MusicGenre[];
+  showPastEvents: boolean;
+  roles: RadarRole[];
+  blockedUserIds: string[];
   createdAt: string;
-  isVerified: boolean;
 }
 
-// Type de pass et billet
-export type TicketCategory = '6_DAYS_PREMIUM' | 'DAY_PASS' | 'VIP_PASS';
+export interface FollowableEntity {
+  id: string;
+  type: 'ARTIST_DJ' | 'ORGANIZER' | 'VENUE' | 'FESTIVAL';
+  ownerUserId?: string;
+  name: string;
+  subtitle: string;
+  commune?: string;
+  genres: string[];
+  avatarUrl?: string;
+  coverUrl?: string;
+  bio: string;
+  followersCount: number;
+  verified: boolean;
+  instagram?: string;
+}
 
-export interface TicketDefinition {
+export interface TicketTier {
   id: string;
   name: string;
-  category: TicketCategory;
-  priceUSD: number;
   description: string;
-  dayNumber?: number; // 1 à 6
-  dayLabel?: string;  // Ex: "Jour 1 - Grand Opening"
-  color: string;      // Ex: "#EAB308", "#3B82F6", etc. (couleur bracelet)
-  allottedQuantity: number;
-  remainingQuantity: number;
-  features: string[];
-  isPopular?: boolean;
+  priceCDF: number;
+  priceUSD: number;
+  quota: number;
+  remaining: number;
+  endsAtLabel: string;
+  dayLabel?: string;
 }
 
-export interface PurchasedTicket {
+export interface RadarEvent {
+  id: string;
+  activityType?: EventActivityType;
+  title: string;
+  dateLabel: string; // Ex: SAM. 20 DÉC. · 22:00
+  dateBucket: 'TODAY' | 'WEEKEND' | 'THIS_WEEK';
+  commune: Exclude<KinshasaCommune, 'Toutes les communes'>;
+  venueId: string;
+  venueName: string;
+  organizerId: string;
+  organizerName: string;
+  genres: Exclude<MusicGenre, 'Tous les genres'>[];
+  djIds: string[];
+  imageUrl: string;
+  description: string;
+  sectionTag: 'WEEKEND' | 'POPULAR' | 'NEW' | 'FESTIVAL';
+  isAlmostSoldOut?: boolean;
+  friendsGoingCount: number;
+  friendsGoingNames: string[];
+  priceFromCDF: number;
+  priceFromUSD: number;
+  tiers: TicketTier[];
+  djRequestsEnabled: boolean;
+  isLiveNow?: boolean;
+  refundPolicy: string;
+  ownerUserId?: string;
+  isActive: boolean;
+  ticketsSold: number;
+  entriesScanned: number;
+}
+
+export interface RadarTicket {
   ticketId: string;
-  ticketDefId: string;
-  ticketName: string;
-  buyerName: string;
-  buyerPhone: string;
-  buyerEmail: string;
+  eventId: string;
+  eventTitle: string;
+  eventDateLabel: string;
+  eventCommune: string;
+  venueName: string;
+  tierId: string;
+  tierName: string;
+  holderName: string;
+  holderPhone: string;
+  holderEmail: string;
+  pricePaidCDF: number;
   pricePaidUSD: number;
-  purchaseDate: string;
-  qrCodeToken: string;
-  rfidTagId?: string; // ID bracelet MIFARE associé
-  status: 'VALID' | 'SCANNED_ENTERED' | 'EXPIRED' | 'CANCELLED';
+  qrToken: string;
+  status: 'VALID' | 'SCANNED_ENTERED' | 'TRANSFERRED' | 'CANCELLED';
+  purchasedAt: string;
   scannedAt?: string;
-  scannedByStaffId?: string;
+  transferredToName?: string;
 }
 
-// Menu et Produits d'un Stand
-export interface MenuItem {
-  id: string;
-  standId: string;
-  name: string;
-  description: string;
-  category: 'FOOD' | 'DRINK' | 'DESSERT' | 'SNACK';
-  priceUSD: number;
-  currentStock: number;
-  initialStock: number;
-  imageUrl?: string;
-  isAvailable: boolean;
-}
+// Demandes de chansons au DJ (Partie 03)
+export type SongRequestStatus = 'SENT' | 'ACCEPTED' | 'PLAYED' | 'REFUSED' | 'EXPIRED';
 
-// Stand Exposant (23 stands au CFW6)
-export interface Stand {
-  id: string;
-  number: number; // 1 à 23
-  name: string;
-  category: string; // Ex: "Grillades & Braisés", "Cocktails & Bières Locales", "Pâtisserie & Glaces", etc.
-  ownerName: string;
-  ownerPhoneMpesa: string; // Numéro M-Pesa pour payout B2C
-  locationZone: string;   // Ex: "Zone A - Village Gastronomique", "Zone B - Bar Principal"
-  totalSalesUSD: number;
-  transactionsCount: number;
-  isOnline: boolean;
-  avatarUrl?: string;
-  eventId?: string;
-  eventName?: string;
-  commissionPercent?: number; // Pourcentage de commission prélevé (ex: 10%)
-}
-
-// Demande de réassort de stock (soumise à validation stricte de l'administrateur)
-export interface StockRequest {
-  id: string;
-  standId: string;
-  standName: string;
-  productId: string;
-  productName: string;
-  requestedQuantity: number;
-  reason: string;
-  requestedAt: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
-  processedAt?: string;
-  processedByAdmin?: string;
-  rejectionReason?: string;
-}
-
-// Transaction Cashless
-export interface CashlessTransaction {
-  id: string;
-  timestamp: string;
-  type: 'TOPUP' | 'PAYMENT' | 'REFUND' | 'COMMISSION_SPLIT' | 'PAYOUT';
-  amountUSD: number;
-  festivalierId?: string;
-  festivalierPhone?: string;
-  standId?: string;
-  standName?: string;
-  items?: {
-    productId: string;
-    productName: string;
-    quantity: number;
-    priceUSD: number;
-  }[];
-  paymentMethod: 'MPESA_C2B' | 'WALLET_QR_DYNAMIC' | 'WALLET_RFID' | 'MPESA_B2C_PAYOUT';
-  // Split solidaire : 10% Fondation Congolicious / 90% Stand
-  commissionAmountUSD: number; 
-  merchantNetUSD: number;
-  offlineGenerated?: boolean;
-  isSynced: boolean;
-  notes?: string;
-}
-
-// Portefeuille Festivalier
-export interface FestivalierWallet {
-  id: string;
-  festivalierName: string;
-  phone: string;
-  balanceUSD: number;
-  rfidTagId?: string;
-  rfidColor?: string;
-  linkedTicketId?: string;
-  createdAt: string;
-  lastTopUpDate?: string;
-}
-
-// Clôture Journalière
-export interface DailyClosingReport {
-  dayNumber: number;
-  date: string;
-  totalGrossUSD: number;
-  totalCommissionUSD: number; // 10% Fondation
-  totalPayoutDueUSD: number;  // 90% Standiers
-  totalTransactions: number;
-  standBreakdown: {
-    standId: string;
-    standName: string;
-    grossSalesUSD: number;
-    commissionUSD: number;
-    netPayoutUSD: number;
-    phoneMpesa: string;
-    payoutStatus: 'PENDING' | 'EXECUTED';
-    mpesaTransactionId?: string;
-  }[];
-  isClosed: boolean;
-  closedAt?: string;
-}
-
-// Demande d'installation de stand exposant dans une activite
-export interface StandApplication {
+export interface DjSlot {
   id: string;
   eventId: string;
-  eventName: string;
-  standName: string;
-  specialty: string;
-  applicantName: string;
-  applicantPhone: string;
-  applicantEmail: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
-  createdAt: string;
-  allocatedStandNumber?: number;
+  djId: string;
+  djUserId?: string;
+  djName: string;
+  slotLabel: string; // Ex: CRÉNEAU 23:00 — 01:00
+  isLive: boolean;
+  isPaused: boolean;
 }
 
-// Types d'activités publiables sur VUKA Pay
-export type ActivityType = 'Événement' | 'Donation' | 'Concert' | 'Festival' | 'Conférence' | 'É-vote' | 'Autre';
-
-// Palier ou catégorie tarifaire d'un événement
-export interface EventTierDef {
+export interface SongRequest {
   id: string;
-  name: string;
-  priceUSD: number;
-  description?: string;
-  dayLabel?: string;
-  badge?: string;
-}
-
-// Événement ou activité publiée sur la plateforme VUKA Pay
-export interface VukaPublishedEvent {
-  id: string;
+  slotId: string;
+  eventId: string;
   title: string;
-  subtitle?: string;
-  category: string;
-  activityType: ActivityType;
-  badge: string;
-  dateStr: string;
-  location: string;
-  city: string;
-  priceFrom: string;
-  status: 'OPEN' | 'COMING_SOON';
-  ticketsSold: number;
-  totalCapacity: number;
-  revenueUSD: number;
-  scannedEntries: number;
-  organizerName?: string;
-  isFeatured?: boolean;
-  imageUrl?: string;
-  description?: string;
-  metrics?: { label: string; value: string }[];
-  ctaText?: string;
-  likesCount?: number;
-  organizerFollowers?: number;
-  // Multi-jours & Grille tarifaire
-  isMultiDay?: boolean;
-  daysCount?: number;
-  datesList?: string[];
-  tiers?: EventTierDef[];
-  paymentLink?: string;
-  commissionRatePercent?: number;
+  artist: string;
+  requesterUserId: string;
+  requesterName: string;
+  voterUserIds: string[];
+  votesCount: number;
+  status: SongRequestStatus;
+  createdAt: string;
+  playedAt?: string;
+}
+
+// Espace communaute par evenement (Partie 04)
+export interface EventAnnouncement {
+  id: string;
+  eventId: string;
+  authorId: string;
+  authorName: string;
+  authorRoleLabel: string;
+  category: 'HORAIRES' | 'LINE-UP' | 'INFO' | 'PHOTO';
+  message: string;
+  createdAt: string;
+  reactionsCount: number;
+  reactedUserIds: string[];
+}
+
+export interface ModerationReport {
+  id: string;
+  targetType: 'ANNOUNCEMENT' | 'SONG_REQUEST' | 'USER';
+  targetId: string;
+  eventId?: string;
+  reason: string;
+  reporterUserId: string;
+  createdAt: string;
+  status: 'OPEN' | 'RESOLVED';
 }

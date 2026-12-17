@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://vukapay.cd/sitemap.xml
+Sitemap: https://radarfever.cd/sitemap.xml

@@ -1,1575 +1,1113 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { formatUSD, formatCDF } from '../utils/formatters';
-import { 
-  UserRole, 
-  TicketDefinition, 
-  PurchasedTicket, 
-  Stand, 
-  MenuItem, 
-  FestivalierWallet, 
-  CashlessTransaction, 
-  StockRequest,
-  DailyClosingReport,
-  AppViewMode,
-  BackofficeModule,
-  ClientPortalTab,
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import {
+  AppTab,
   UserAccount,
-  VukaPublishedEvent,
-  ActivityType,
-  StandApplication
+  RadarEvent,
+  RadarTicket,
+  FollowableEntity,
+  DjSlot,
+  SongRequest,
+  EventAnnouncement,
+  ModerationReport,
+  KinshasaCommune,
+  MusicGenre,
+  DateFilter,
+  RadarRole,
+  TicketTier,
+  EventActivityType,
+  ActivityTypeFilter
 } from '../types';
-import { 
-  MOCK_TICKETS, 
-  MOCK_STANDS, 
-  MOCK_MENU_ITEMS, 
-  INITIAL_FESTIVALIER_WALLET, 
-  INITIAL_PURCHASED_TICKETS, 
-  INITIAL_TRANSACTIONS 
+import {
+  INITIAL_EVENTS,
+  INITIAL_ENTITIES,
+  INITIAL_DJ_SLOTS,
+  INITIAL_SONG_REQUESTS,
+  INITIAL_ANNOUNCEMENTS,
+  INITIAL_TICKETS,
+  DEFAULT_REFUND_POLICY
 } from '../data/mockData';
+import { generateUniqueQRToken } from '../utils/formatters';
+import { apiRequest, canUseLocalPreviewFallback, saveApiToken } from '../utils/api';
 
 interface AppContextType {
-  // Navigation globale VUKA
-  appViewMode: AppViewMode;
-  setAppViewMode: (mode: AppViewMode) => void;
-  activeBackofficeModule: BackofficeModule;
-  setActiveBackofficeModule: (module: BackofficeModule) => void;
-  activeClientTab: ClientPortalTab;
-  setActiveClientTab: (tab: ClientPortalTab) => void;
+  // Navigation
+  activeTab: AppTab;
+  setActiveTab: (tab: AppTab) => void;
+  selectedEventForDetail: RadarEvent | null;
+  setSelectedEventForDetail: (ev: RadarEvent | null) => void;
+  selectedEventForCheckout: RadarEvent | null;
+  setSelectedEventForCheckout: (ev: RadarEvent | null) => void;
+  selectedEntityProfile: FollowableEntity | null;
+  setSelectedEntityProfile: (ent: FollowableEntity | null) => void;
 
-  // Authentification & Compte Client
+  // Auth & Compte (roles cumulatifs)
   currentUser: UserAccount | null;
-  setCurrentUser: (user: UserAccount | null) => void;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
+  closeAuthModal: () => void;
   authModalMode: 'LOGIN' | 'REGISTER';
   setAuthModalMode: (mode: 'LOGIN' | 'REGISTER') => void;
-  isOrganizerAuthMode: boolean;
-  setIsOrganizerAuthMode: (val: boolean) => void;
-  openOrganizerLogin: () => void;
-  registerUser: (name: string, email: string, phone: string, password?: string) => Promise<UserAccount>;
-  loginUser: (identifier: string, password?: string) => Promise<UserAccount>;
+  loginUser: (identifier: string, password: string) => Promise<UserAccount>;
+  registerUser: (name: string, email: string, phone: string, password: string, roles?: RadarRole[]) => Promise<UserAccount>;
   logoutUser: () => void;
-
-  // Rôle historique / rétrocompatibilité
-  currentRole: UserRole;
-  setCurrentRole: (role: UserRole) => void;
-  
-  // Billetterie & Activités
-  tickets: TicketDefinition[];
-  purchasedTickets: PurchasedTicket[];
-  buyTicket: (
-    ticketDefId: string, 
-    buyerName: string, 
-    buyerPhone: string, 
-    buyerEmail: string,
-    eventInfo?: {
-      eventId?: string;
-      eventTitle?: string;
-      tierName?: string;
-      priceUSD?: number;
-    }
-  ) => Promise<PurchasedTicket>;
-  buyTickets: (
-    ticketDefId: string, 
-    quantity: number,
-    buyerName: string, 
-    buyerPhone: string, 
-    buyerEmail: string,
-    paymentMethod: 'MPESA' | 'WALLET',
-    eventInfo?: {
-      eventId?: string;
-      eventTitle?: string;
-      tierName?: string;
-      priceUSD?: number;
-    }
-  ) => Promise<PurchasedTicket[]>;
-  linkRFIDToTicket: (ticketId: string, rfidTagId: string) => void;
   updateUserProfile: (data: Partial<UserAccount>) => void;
-  payWithWalletForProduct: (
-    standId: string, 
-    productId: string, 
-    productName: string, 
-    priceUSD: number
-  ) => Promise<{ success: boolean; transaction?: CashlessTransaction; error?: string }>;
-  myMerchantStandId: string;
-  setMyMerchantStandId: (id: string) => void;
-  isMerchantActive: boolean;
-  setIsMerchantActive: (active: boolean) => void;
-  merchantLinkedEventId: string;
-  setMerchantLinkedEventId: (eventId: string) => void;
-  addMerchantProduct: (item: Omit<MenuItem, 'id'>) => MenuItem;
-  updateMerchantProduct: (productId: string, data: Partial<MenuItem>) => void;
-  deleteMerchantProduct: (productId: string) => void;
-  updateStandCommissionRate: (standId: string, commissionPercent: number) => void;
-  addStandToOrganizerEvent: (eventId: string, stand: { name: string; ownerPhone: string; commissionPercent: number; category?: string }) => void;
-  removeStandFromOrganizerEvent: (eventId: string, standId: string) => void;
-  publishedEvents: VukaPublishedEvent[];
-  addOrganizerEvent: (newEvent: Omit<VukaPublishedEvent, 'id' | 'ticketsSold' | 'revenueUSD' | 'scannedEntries'>) => void;
-  
-  // Publication d'Activités & Filtres
-  isPublishModalOpen: boolean;
-  setIsPublishModalOpen: (open: boolean) => void;
-  publishPreselectedType: ActivityType | null;
-  openPublishModal: (preselectedType?: ActivityType) => void;
-  selectedActivityTypeFilter: string;
-  setSelectedActivityTypeFilter: (filter: string) => void;
-  selectedRegionFilter: string;
-  setSelectedRegionFilter: (region: string) => void;
+  toggleUserRole: (role: RadarRole) => void;
+  openPublishFlow: () => void;
 
-  // Espace Dashboard Utilisateur / Standier
-  isUserDashboardOpen: boolean;
-  setIsUserDashboardOpen: (open: boolean) => void;
-  userDashboardInitialTab: 'PUBLISH' | 'STANDIER' | 'MY_ACTIVITIES';
-  openUserDashboard: (tab?: 'PUBLISH' | 'STANDIER' | 'MY_ACTIVITIES') => void;
-  standApplications: StandApplication[];
-  submitStandApplication: (data: Omit<StandApplication, 'id' | 'status' | 'createdAt'>) => StandApplication;
+  // Radar & Filtres
+  events: RadarEvent[];
+  searchQuery: string;
+  setSearchQuery: (q: string) => void;
+  communeFilter: KinshasaCommune;
+  setCommuneFilter: (c: KinshasaCommune) => void;
+  genreFilter: MusicGenre;
+  setGenreFilter: (g: MusicGenre) => void;
+  dateFilter: DateFilter;
+  setDateFilter: (d: DateFilter) => void;
+  activityTypeFilter: ActivityTypeFilter;
+  setActivityTypeFilter: (type: ActivityTypeFilter) => void;
 
-  // Verification de validite de billet (Anti-Fraude)
-  isTicketVerificationOpen: boolean;
-  setIsTicketVerificationOpen: (open: boolean) => void;
-  verifyTicketByCode: (code: string) => {
-    status: 'VALID' | 'ALREADY_USED' | 'NOT_FOUND';
-    ticket?: PurchasedTicket;
-    details?: string;
-  };
-
-  // Interactions sociales & Engagement subtil (Like & Suivi d'organisateur)
+  // Communaute : Entites, Abonnements, Favoris, Annonces & Moderation
+  entities: FollowableEntity[];
+  followedEntityIds: string[];
+  toggleFollowEntity: (entityId: string) => void;
   likedEventIds: string[];
   toggleLikeEvent: (eventId: string) => void;
-  followedOrganizers: string[];
-  toggleFollowOrganizer: (organizer: string) => void;
-  
-  // Festivalier & Wallet
-  wallet: FestivalierWallet;
-  topUpWallet: (amountUSD: number, phoneMpesa: string) => Promise<boolean>;
-  refundWalletBalance: (phoneMpesa: string) => Promise<{ success: boolean; amountRefundedUSD: number }>;
-  linkRFIDToWallet: (rfidTagId: string) => void;
-  
-  // Stands & Produits
-  stands: Stand[];
-  activeStandId: string;
-  setActiveStandId: (standId: string) => void;
-  menuItems: MenuItem[];
-  getStandMenuItems: (standId: string) => MenuItem[];
-  
-  // Caisse POS & Vente
-  processPOSSale: (
-    standId: string, 
-    cartItems: { product: MenuItem; quantity: number }[],
-    paymentMethod: 'WALLET_QR_DYNAMIC' | 'WALLET_RFID' | 'MPESA_C2B',
-    walletId?: string
-  ) => Promise<{ success: boolean; error?: string; transaction?: CashlessTransaction }>;
-  
-  // Gestion stricte des stocks (CDC CFW6)
-  stockRequests: StockRequest[];
-  requestStockReorder: (standId: string, productId: string, requestedQuantity: number, reason: string) => void;
-  approveStockRequest: (requestId: string) => void;
-  rejectStockRequest: (requestId: string, reason?: string) => void;
-  
-  // Contrôle d'accès aux portes
-  scanAccessTicket: (ticketCode: string, rfidTagId?: string) => {
+  announcements: EventAnnouncement[];
+  addAnnouncement: (eventId: string, category: EventAnnouncement['category'], message: string) => void;
+  reactAnnouncement: (announcementId: string) => void;
+  removeAnnouncement: (announcementId: string) => void;
+  reports: ModerationReport[];
+  reportContent: (targetType: ModerationReport['targetType'], targetId: string, reason: string, eventId?: string) => void;
+  blockUser: (userId: string) => void;
+
+  // Billetterie & Controle d'acces
+  tickets: RadarTicket[];
+  buyTickets: (params: {
+    eventId: string;
+    tierId: string;
+    quantity: number;
+    holderName: string;
+    holderPhone: string;
+    holderEmail: string;
+  }) => Promise<RadarTicket[]>;
+  transferTicket: (ticketId: string, recipientName: string, recipientPhone: string) => { success: boolean; newTicket?: RadarTicket; error?: string };
+  scanGateTicket: (qrOrId: string) => {
     success: boolean;
-    status: 'VALID' | 'ALREADY_USED' | 'INVALID';
-    ticket?: PurchasedTicket;
+    status: 'VALID' | 'ALREADY_USED' | 'NOT_FOUND' | 'CANCELLED';
+    ticket?: RadarTicket;
     message: string;
   };
-  totalAttendeesEntered: number;
-  
-  // Transactions & Trésorerie Maître
-  transactions: CashlessTransaction[];
-  masterTreasuryUSD: number;
-  totalFoundationCommissionUSD: number;
-  totalMerchantNetUSD: number;
-  
-  // Clôture & Payouts M-Pesa B2C
-  dailyClosingReports: DailyClosingReport[];
-  executeDailyClosingAndPayout: () => DailyClosingReport;
-  
-  // Résilience Offline-First (CDC v2)
-  isOffline: boolean;
-  setIsOffline: (offline: boolean) => void;
-  offlineQueueCount: number;
-  syncOfflineQueue: () => Promise<number>;
+  verifyTicketByCode: (qrOrId: string) => {
+    status: 'VALID' | 'ALREADY_USED' | 'NOT_FOUND' | 'CANCELLED';
+    ticket?: RadarTicket;
+    details: string;
+  };
+  hasScannedTicketForEvent: (eventId: string) => boolean;
+
+  // Demandes de chansons au DJ (Partie 03)
+  djSlots: DjSlot[];
+  songRequests: SongRequest[];
+  submitOrVoteSongRequest: (slotId: string, title: string, artist: string) => {
+    success: boolean;
+    mode: 'CREATED' | 'VOTED' | 'BLOCKED';
+    message: string;
+  };
+  voteSongRequest: (requestId: string) => { success: boolean; message: string };
+  djSetRequestStatus: (requestId: string, status: 'ACCEPTED' | 'PLAYED' | 'REFUSED') => void;
+  djTogglePauseSlot: (slotId: string) => void;
+  getUserActiveRequestsCountInSlot: (slotId: string) => number;
+
+  // Espace Organisateur
+  isPublishModalOpen: boolean;
+  setIsPublishModalOpen: (open: boolean) => void;
+  createOrganizerEvent: (params: {
+    activityType?: EventActivityType;
+    title: string;
+    dateLabel: string;
+    commune: RadarEvent['commune'];
+    venueName: string;
+    genres: RadarEvent['genres'];
+    description: string;
+    imageUrl: string;
+    djRequestsEnabled: boolean;
+    djName: string;
+    slotLabel: string;
+    tiers: Omit<TicketTier, 'id' | 'remaining'>[];
+  }) => Promise<RadarEvent>;
+  addOrganizerDj: (eventId: string, name: string, slotLabel: string, djUserId?: string) => void;
+  toggleEventActive: (eventId: string) => void;
+  deleteOrganizerEvent: (eventId: string) => void;
 }
+
+const STORAGE_KEY = 'radar_fever_state_v1';
+const ROLE_INDEX_KEY = `${STORAGE_KEY}_role_index`;
+
+const userIdFromEmail = (email: string) =>
+  `usr-${email.trim().toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+
+type RoleIndex = Record<string, { id: string; roles: RadarRole[] }>;
+
+const roleLookupKeys = (identifier: string) => {
+  const value = identifier.trim();
+  return value.includes('@')
+    ? [`email:${value.toLowerCase()}`]
+    : [`phone:${value.replace(/\D/g, '')}`];
+};
+
+const userFromApi = (value: Partial<UserAccount>): UserAccount => ({
+  id: value.id || '',
+  name: value.name || 'Festivalier RADAR',
+  pseudo: value.pseudo || '@radar-fever',
+  email: value.email || '',
+  phone: value.phone || '',
+  countryCode: value.countryCode || '+243',
+  avatarUrl: value.avatarUrl,
+  preferredGenres: value.preferredGenres || ['Afro House'],
+  showPastEvents: value.showPastEvents ?? true,
+  roles: value.roles || ['FESTIVALIER'],
+  blockedUserIds: value.blockedUserIds || [],
+  createdAt: value.createdAt || new Date().toISOString()
+});
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-const INITIAL_PUBLISHED_EVENTS: VukaPublishedEvent[] = [
-  {
-    id: 'cfw-6',
-    title: 'Congo Food Week — Saison 6',
-    subtitle: 'La Grande Célébration Culinaire.',
-    category: 'GASTRONOMIE & BRAISES',
-    activityType: 'Festival',
-    badge: 'FESTIVAL PHARE DU MOMENT',
-    dateStr: '22 au 27 Septembre 2026',
-    location: 'Académie des Beaux-Arts',
-    city: 'Kinshasa, Gombe',
-    priceFrom: 'Dès 5 $ (13 750 CDF)',
-    status: 'OPEN',
-    ticketsSold: 1420,
-    totalCapacity: 5000,
-    revenueUSD: 18450,
-    scannedEntries: 840,
-    organizerName: 'Fondation Congolicious',
-    isFeatured: true,
-    imageUrl: 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80',
-    description: 'Le grand rendez-vous culinaire de Kinshasa avec 23 stands gastronomiques, maîtres des braises, concerts live sous les étoiles et paiement 100% cashless sans contact.',
-    metrics: [
-      { label: 'Stands Gastronomiques', value: '23 Stands' },
-      { label: 'Soirées Live', value: '6 Soirées' },
-      { label: 'Don Solidaire', value: '10% Fondation' }
-    ],
-    ctaText: 'Acheter un Pass (Dès 5$)'
-  },
-  {
-    id: 'kin-jazz',
-    title: 'Kinshasa Jazz & Rumba Festival',
-    subtitle: 'Légendes de la Rumba & Sessions Jazz.',
-    category: 'MUSIQUE LIVE & RUMBA',
-    activityType: 'Concert',
-    badge: 'CONCERT GÉANT LIVE',
-    dateStr: '10 au 12 Octobre 2026',
-    location: 'Théâtre de Verdure • Mont Ngaliema',
-    city: 'Kinshasa',
-    priceFrom: 'Dès 15 $ (41 250 CDF)',
-    status: 'OPEN',
-    ticketsSold: 420,
-    totalCapacity: 2500,
-    revenueUSD: 6300,
-    scannedEntries: 0,
-    organizerName: 'Kinshasa Jazz Club',
-    isFeatured: true,
-    imageUrl: 'https://images.unsplash.com/photo-1511192336575-5a79af67a629?auto=format&fit=crop&w=800&q=80',
-    description: 'Trois soirées d’exception au Théâtre de Verdure célébrant l’âge d’or et la modernité de la rumba congolaise et du jazz africain en plein air.',
-    metrics: [
-      { label: 'Artistes & Orchestres', value: '18 Groupes' },
-      { label: 'Scène de Plein Air', value: 'Verdure' },
-      { label: 'Contrôle Express', value: 'NFC 500ms' }
-    ],
-    ctaText: 'Réserver mon Billet'
-  },
-  {
-    id: 'afrotech-kin',
-    title: 'AfroTech & Mining Summit Lubumbashi 2026',
-    subtitle: 'Le Carrefour de l\'Innovation & de l\'Énergie.',
-    category: 'TECH, MINES & STARTUPS',
-    activityType: 'Conférence',
-    badge: 'CONFÉRENCE MAJEURE',
-    dateStr: '05 au 06 Novembre 2026',
-    location: 'Bâtiment du 30 Juin • Lubumbashi',
-    city: 'Lubumbashi',
-    priceFrom: 'Dès 35 $ (96 250 CDF)',
-    status: 'OPEN',
-    ticketsSold: 310,
-    totalCapacity: 800,
-    revenueUSD: 10850,
-    scannedEntries: 0,
-    organizerName: 'AfroTech Network & Katanga Tech',
-    isFeatured: true,
-    imageUrl: 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=800&q=80',
-    description: 'Le grand sommet technologique réunissant fondateurs, compagnies minières et investisseurs pour l\'accélération de l\'économie numérique et industrielle en RDC.',
-    metrics: [
-      { label: 'Keynotes & Panels', value: '45 Speakers' },
-      { label: 'Délégations', value: '14 Villes' },
-      { label: 'Badges Digitaux', value: 'RFID MIFARE' }
-    ],
-    ctaText: 'Obtenir mon Badge Pro'
-  },
-  {
-    id: 'cantines-fondation',
-    title: 'Campagne Cantines Scolaires à Goma & Nord-Kivu',
-    subtitle: 'Nourrir un Enfant, Bâtir le Congo.',
-    category: 'SOLIDARITÉ & IMPACT SOCIAL',
-    activityType: 'Donation',
-    badge: 'COLLECTE SOLIDAIRE',
-    dateStr: 'Campagne Permanente 2026',
-    location: 'Écoles Partenaires • Nord-Kivu & Goma',
-    city: 'Goma',
-    priceFrom: 'Dès 2 $ (5 500 CDF)',
-    status: 'OPEN',
-    ticketsSold: 980,
-    totalCapacity: 5000,
-    revenueUSD: 7850,
-    scannedEntries: 0,
-    organizerName: 'Fondation Congolicious',
-    isFeatured: true,
-    imageUrl: 'https://images.unsplash.com/photo-1488521787991-ed7bbaae773c?auto=format&fit=crop&w=800&q=80',
-    description: '100% des fonds Mobile Money collectés financent directement des déjeuners nutritifs quotidiens pour les écoliers des zones défavorisées de Goma et du Nord-Kivu.',
-    metrics: [
-      { label: 'Repas Scolaires Financés', value: '1 200 / jour' },
-      { label: 'Écoles Soutenues', value: '12 Centres' },
-      { label: 'Reversement Mobile Money', value: '100% Direct' }
-    ],
-    ctaText: 'Faire un Don M-Pesa'
-  },
-  {
-    id: 'kisangani-forum',
-    title: 'Forum Économique & Fluvial de Kisangani',
-    subtitle: 'Le Hub Logistique & Commercial du Fleuve.',
-    category: 'COMMERCE, FLEUVE & LOGISTIQUE',
-    activityType: 'Conférence',
-    badge: 'RENCONTRE B2B',
-    dateStr: '14 au 16 Octobre 2026',
-    location: 'Palais du Fleuve • Kisangani',
-    city: 'Kisangani',
-    priceFrom: 'Dès 25 $ (68 750 CDF)',
-    status: 'OPEN',
-    ticketsSold: 180,
-    totalCapacity: 600,
-    revenueUSD: 4500,
-    scannedEntries: 0,
-    organizerName: 'Chambre de Commerce Boyoma',
-    isFeatured: true,
-    imageUrl: 'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=800&q=80',
-    description: 'Rencontre annuelle des opérateurs économiques, transporteurs fluviaux et transformateurs agricoles du Haut-Uélé, de la Tshopo et du grand bassin congolais.',
-    metrics: [
-      { label: 'Entreprises Exposantes', value: '50 Sociétés' },
-      { label: 'Ateliers Logistique', value: '8 Sessions' },
-      { label: 'Badges Pro', value: 'VUKA Pass' }
-    ],
-    ctaText: 'Participer au Forum'
-  },
-  {
-    id: 'matadi-arts',
-    title: 'Festival des Arts & Saveurs de Matadi',
-    subtitle: 'La Fête Culinaire & Musicale du Port.',
-    category: 'FESTIVAL & GASTRONOMIE',
-    activityType: 'Festival',
-    badge: 'FESTIVAL PORTUAIRE',
-    dateStr: '20 au 22 Novembre 2026',
-    location: 'Esplanade du Port • Matadi',
-    city: 'Matadi',
-    priceFrom: 'Dès 6 $ (16 500 CDF)',
-    status: 'OPEN',
-    ticketsSold: 520,
-    totalCapacity: 3500,
-    revenueUSD: 3120,
-    scannedEntries: 0,
-    organizerName: 'Collectif Culturel Kongo Central',
-    isFeatured: true,
-    imageUrl: 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=800&q=80',
-    description: 'Trois journées de célébration gastronomique et musicale au bord du majestueux fleuve Congo à Matadi, avec stands de poissons frais et concerts au coucher de soleil.',
-    metrics: [
-      { label: 'Stands Poissons & Terroir', value: '16 Stands' },
-      { label: 'Concerts Fluviaux', value: '3 Soirées' },
-      { label: 'Cashless VUKA', value: '100% Mobile Money' }
-    ],
-    ctaText: 'Prendre mon Pass Matadi'
-  },
-  {
-    id: 'salon-resto-kin',
-    title: 'Gala & Banquet des Ambassadeurs',
-    subtitle: 'L\'Excellence Hôtelière & Diplomatique.',
-    category: 'PRESTIGE, DÎNER & RÉSEAU',
-    activityType: 'Événement',
-    badge: 'ÉVÉNEMENT DE GALA',
-    dateStr: '19 Septembre 2026 • 19h30',
-    location: 'Hôtel Memling Kinshasa',
-    city: 'Kinshasa, Gombe',
-    priceFrom: 'Dès 50 $ (137 500 CDF)',
-    status: 'OPEN',
-    ticketsSold: 120,
-    totalCapacity: 300,
-    revenueUSD: 6000,
-    scannedEntries: 0,
-    organizerName: 'Club Hôtelier de Kinshasa',
-    isFeatured: true,
-    imageUrl: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=800&q=80',
-    description: 'Dîner gastronomique exclusif réunissant ambassadeurs, chefs étoilés et leaders d\'opinion pour célébrer le patrimoine culinaire et l\'hospitalité congolaise.',
-    metrics: [
-      { label: 'Chefs aux Fourneaux', value: '8 Maîtres' },
-      { label: 'Coupe d\'Honneur', value: 'Inclus' },
-      { label: 'Table Privée', value: 'VIP' }
-    ],
-    ctaText: 'Réserver ma Table'
-  },
-  {
-    id: 'nuit-rumba',
-    title: 'Les Nuits Royales de la Rumba',
-    subtitle: 'Show Pyrotechnique & Méga Concert.',
-    category: 'CONCERT GÉANT LIVE',
-    activityType: 'Concert',
-    badge: 'BIENTÔT EN VENTE',
-    dateStr: '28 Novembre 2026',
-    location: 'Stade des Martyrs',
-    city: 'Kinshasa',
-    priceFrom: 'Dès 10 $ (27 500 CDF)',
-    status: 'COMING_SOON',
-    ticketsSold: 0,
-    totalCapacity: 15000,
-    revenueUSD: 0,
-    scannedEntries: 0,
-    organizerName: 'Production Rumba Royale',
-    isFeatured: true,
-    imageUrl: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=800&q=80',
-    description: 'Le rendez-vous mythique au Stade des Martyrs réunissant 15 000 festivaliers pour une soirée pyrotechnique et musicale inoubliable.',
-    metrics: [
-      { label: 'Jauge Festive', value: '15 000 Fans' },
-      { label: 'Son & Lumière', value: 'Stade 360°' },
-      { label: 'Paiement Boissons', value: 'VUKA Cashless' }
-    ],
-    ctaText: 'Me Notifier à l\'Ouverture',
-    likesCount: 890,
-    organizerFollowers: 7600
-  },
-  {
-    id: 'evote-awards',
-    title: 'Trophées Congolicious Food Awards 2026',
-    subtitle: 'Vote Officiel du Meilleur Chef & Stand de Kinshasa.',
-    category: 'VOTE DIGITAL & COMPÉTITION',
-    activityType: 'É-vote',
-    badge: 'É-VOTE EN DIRECT',
-    dateStr: 'Clôture le 27 Septembre 2026',
-    location: 'Plateforme Digitale VUKA',
-    city: 'Kinshasa',
-    priceFrom: 'Vote Gratuit & Sécurisé',
-    status: 'OPEN',
-    ticketsSold: 3420,
-    totalCapacity: 10000,
-    revenueUSD: 0,
-    scannedEntries: 0,
-    organizerName: 'Fondation Congolicious',
-    isFeatured: true,
-    imageUrl: 'https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&w=800&q=80',
-    description: 'Votez en direct et en toute transparence pour votre stand gastronomique préféré et le chef de l\'année au Congo Food Week 6.',
-    metrics: [
-      { label: 'Votes Enregistrés', value: '3 420 Votes' },
-      { label: 'Chefs en Compétition', value: '23 Candidats' },
-      { label: 'Audit Sécurisé', value: 'SHA-256' }
-    ],
-    ctaText: 'Participer au Vote',
-    likesCount: 512,
-    organizerFollowers: 14200
-  }
-];
-
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Navigation globale VUKA
-  const [appViewMode, setAppViewMode] = useState<AppViewMode>('PUBLIC_LANDING');
-  const [activeBackofficeModule, setActiveBackofficeModule] = useState<BackofficeModule>('POS_TERMINAL');
-  const [activeClientTab, setActiveClientTab] = useState<ClientPortalTab>('OVERVIEW');
+  const [activeTab, setActiveTab] = useState<AppTab>('RADAR');
+  const [selectedEventForDetail, setSelectedEventForDetail] = useState<RadarEvent | null>(null);
+  const [selectedEventForCheckout, setSelectedEventForCheckout] = useState<RadarEvent | null>(null);
+  const [selectedEntityProfile, setSelectedEntityProfile] = useState<FollowableEntity | null>(null);
 
-  // Authentification & Compte Client (null par défaut : visiteur déconnecté)
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => {
-    const saved = localStorage.getItem('vuka_current_user');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) { return null; }
+    try {
+      const raw = localStorage.getItem(`${STORAGE_KEY}_user`);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
     }
-    return null;
+  });
+  const [roleIndex, setRoleIndex] = useState<RoleIndex>(() => {
+    try {
+      const raw = localStorage.getItem(ROLE_INDEX_KEY);
+      return raw ? JSON.parse(raw) as RoleIndex : {};
+    } catch {
+      return {};
+    }
+  });
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'LOGIN' | 'REGISTER'>('LOGIN');
+  const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
+  const [publishIntentPending, setPublishIntentPending] = useState(false);
+
+  const rememberUserRoles = (user: Pick<UserAccount, 'id' | 'email' | 'phone' | 'roles'>) => {
+    const next = { ...roleIndex };
+    const entry = { id: user.id, roles: user.roles };
+    [...roleLookupKeys(user.email), ...roleLookupKeys(user.phone)].forEach((key) => {
+      if (!key.endsWith(':')) next[key] = entry;
+    });
+    setRoleIndex(next);
+    try {
+      localStorage.setItem(ROLE_INDEX_KEY, JSON.stringify(next));
+    } catch {
+      // Keep the role selection for the current preview session.
+    }
+  };
+
+  const recalledUserRoles = (identifier: string) => roleIndex[roleLookupKeys(identifier)[0]] || null;
+
+  const [events, setEvents] = useState<RadarEvent[]>(() => {
+    try {
+      const raw = localStorage.getItem(`${STORAGE_KEY}_events`);
+      return raw ? JSON.parse(raw) : INITIAL_EVENTS;
+    } catch {
+      return INITIAL_EVENTS;
+    }
   });
 
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
-  const [authModalMode, setAuthModalMode] = useState<'LOGIN' | 'REGISTER'>('LOGIN');
-  const [isOrganizerAuthMode, setIsOrganizerAuthMode] = useState<boolean>(false);
+  const [entities, setEntities] = useState<FollowableEntity[]>(INITIAL_ENTITIES);
+  const [followedEntityIds, setFollowedEntityIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(`${STORAGE_KEY}_follows`);
+      return raw ? JSON.parse(raw) : ['ent-org-1', 'ent-dj-1'];
+    } catch {
+      return ['ent-org-1', 'ent-dj-1'];
+    }
+  });
+  const [likedEventIds, setLikedEventIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(`${STORAGE_KEY}_likes`);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
 
-  const openOrganizerLogin = () => {
-    setIsOrganizerAuthMode(true);
+  const [tickets, setTickets] = useState<RadarTicket[]>(() => {
+    try {
+      const raw = localStorage.getItem(`${STORAGE_KEY}_tickets`);
+      return raw ? JSON.parse(raw) : INITIAL_TICKETS;
+    } catch {
+      return INITIAL_TICKETS;
+    }
+  });
+
+  const [djSlots, setDjSlots] = useState<DjSlot[]>(() => {
+    try {
+      const raw = localStorage.getItem(`${STORAGE_KEY}_slots`);
+      return raw ? JSON.parse(raw) : INITIAL_DJ_SLOTS;
+    } catch {
+      return INITIAL_DJ_SLOTS;
+    }
+  });
+
+  const [songRequests, setSongRequests] = useState<SongRequest[]>(() => {
+    try {
+      const raw = localStorage.getItem(`${STORAGE_KEY}_requests`);
+      return raw ? JSON.parse(raw) : INITIAL_SONG_REQUESTS;
+    } catch {
+      return INITIAL_SONG_REQUESTS;
+    }
+  });
+
+  const [announcements, setAnnouncements] = useState<EventAnnouncement[]>(INITIAL_ANNOUNCEMENTS);
+  const [reports, setReports] = useState<ModerationReport[]>([]);
+
+  // Filtres Radar
+  const [searchQuery, setSearchQuery] = useState('');
+  const [communeFilter, setCommuneFilter] = useState<KinshasaCommune>('Toutes les communes');
+  const [genreFilter, setGenreFilter] = useState<MusicGenre>('Tous les genres');
+  const [dateFilter, setDateFilter] = useState<DateFilter>('ALL');
+  const [activityTypeFilter, setActivityTypeFilter] = useState<ActivityTypeFilter>('Tous');
+  const directLinkProcessed = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void apiRequest<{ events: Partial<RadarEvent>[]; entities: Partial<FollowableEntity>[] }>('/radar/events')
+      .then(({ events: apiEvents, entities: apiEntities }) => {
+        if (!active) return;
+        const normalizedEvents = apiEvents.map((event): RadarEvent => {
+          const localEvent = INITIAL_EVENTS.find((item) => item.id === event.id) || INITIAL_EVENTS[0];
+          return {
+            ...localEvent,
+            ...event,
+            activityType: event.activityType || localEvent.activityType,
+            dateBucket: event.dateBucket || 'THIS_WEEK',
+            venueId: event.venueId || localEvent.venueId,
+            djIds: event.djIds || [],
+            imageUrl: event.imageUrl || localEvent.imageUrl,
+            description: event.description || '',
+            sectionTag: event.sectionTag || 'NEW',
+            friendsGoingCount: event.friendsGoingCount || 0,
+            friendsGoingNames: event.friendsGoingNames || [],
+            priceFromCDF: event.priceFromCDF ?? (event.tiers?.length ? Math.min(...event.tiers.map((tier) => tier.priceCDF)) : localEvent.priceFromCDF),
+            priceFromUSD: event.priceFromUSD ?? (event.tiers?.length ? Math.min(...event.tiers.map((tier) => tier.priceUSD)) : localEvent.priceFromUSD),
+            tiers: event.tiers || [],
+            djRequestsEnabled: event.djRequestsEnabled ?? false,
+            refundPolicy: event.refundPolicy || DEFAULT_REFUND_POLICY,
+            isActive: event.isActive ?? true,
+            ticketsSold: event.ticketsSold || 0,
+            entriesScanned: event.entriesScanned || 0
+          };
+        });
+        setEvents(normalizedEvents);
+        setEntities(apiEntities.map((entity) => ({
+          ...entity,
+          id: entity.id || '',
+          type: entity.type || 'ORGANIZER',
+          name: entity.name || 'Profil RADAR FEVER',
+          subtitle: entity.subtitle || '',
+          genres: entity.genres || [],
+          bio: entity.bio || '',
+          followersCount: entity.followersCount || 0,
+          verified: entity.verified || false
+        })));
+      })
+      .catch(() => {
+        // Le site reste disponible avec les données locales de prévisualisation si l’API est arrêtée.
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (directLinkProcessed.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const eventId = params.get('event');
+    if (!eventId) return;
+    const target = events.find((event) => event.id === eventId);
+    if (!target) return;
+    directLinkProcessed.current = true;
+    const tierId = params.get('tier');
+    const selectedTier = target.tiers.find((tier) => tier.id === tierId);
+    if (selectedTier) {
+      setSelectedEventForCheckout({ ...target, tiers: [selectedTier, ...target.tiers.filter((tier) => tier.id !== tierId)] });
+    } else setSelectedEventForDetail(target);
+    setActiveTab('RADAR');
+  }, [events]);
+
+  // Persistance locale securisee (sans secrets)
+  useEffect(() => {
+    try {
+      if (currentUser) localStorage.setItem(`${STORAGE_KEY}_user`, JSON.stringify(currentUser));
+      else localStorage.removeItem(`${STORAGE_KEY}_user`);
+      localStorage.setItem(`${STORAGE_KEY}_events`, JSON.stringify(events));
+      localStorage.setItem(`${STORAGE_KEY}_follows`, JSON.stringify(followedEntityIds));
+      localStorage.setItem(`${STORAGE_KEY}_likes`, JSON.stringify(likedEventIds));
+      localStorage.setItem(`${STORAGE_KEY}_tickets`, JSON.stringify(tickets));
+      localStorage.setItem(`${STORAGE_KEY}_slots`, JSON.stringify(djSlots));
+      localStorage.setItem(`${STORAGE_KEY}_requests`, JSON.stringify(songRequests));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [currentUser, events, followedEntityIds, likedEventIds, tickets, djSlots, songRequests]);
+
+  const toggleLikeEvent = (eventId: string) => {
+    setLikedEventIds((prev) =>
+      prev.includes(eventId) ? prev.filter((id) => id !== eventId) : [...prev, eventId]
+    );
+  };
+
+  const closeAuthModal = () => {
+    setIsAuthModalOpen(false);
+    setPublishIntentPending(false);
+  };
+
+  const openPublishFlow = () => {
+    if (currentUser) {
+      if (currentUser.roles.includes('ORGANIZER')) {
+        if (events.filter((event) => event.ownerUserId === currentUser.id).length < 3) setIsPublishModalOpen(true);
+        else setActiveTab('ORGANIZER');
+      }
+      else setActiveTab('ACCOUNT');
+      return;
+    }
+    setPublishIntentPending(true);
     setAuthModalMode('LOGIN');
     setIsAuthModalOpen(true);
   };
 
-  // Catalogue des événements (support de la publication et du mini-hero)
-  const [publishedEvents, setPublishedEvents] = useState<VukaPublishedEvent[]>(() => {
-    const saved = localStorage.getItem('vuka_published_events');
-    if (saved) {
-      try {
-        const parsed: VukaPublishedEvent[] = JSON.parse(saved);
-        if (parsed.length >= 4 && parsed[0].activityType) {
-          return parsed;
-        }
-      } catch (e) {
-        // Fallback
-      }
-    }
-    return INITIAL_PUBLISHED_EVENTS;
-  });
-
-  // Modal de Publication & Filtres d'Activités
-  const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
-  const [publishPreselectedType, setPublishPreselectedType] = useState<ActivityType | null>(null);
-  const [pendingPostAuthAction, setPendingPostAuthAction] = useState<'PUBLISH_MODAL' | null>(null);
-  const [selectedActivityTypeFilter, setSelectedActivityTypeFilter] = useState<string>('Tous les types');
-  const [selectedRegionFilter, setSelectedRegionFilter] = useState<string>('Toutes les villes');
-
-  // Espace Dashboard Utilisateur / Standier
-  const [isUserDashboardOpen, setIsUserDashboardOpen] = useState<boolean>(false);
-  const [userDashboardInitialTab, setUserDashboardInitialTab] = useState<'PUBLISH' | 'STANDIER' | 'MY_ACTIVITIES'>('PUBLISH');
-
-  const openUserDashboard = (tab?: 'PUBLISH' | 'STANDIER' | 'MY_ACTIVITIES') => {
-    if (tab) setUserDashboardInitialTab(tab);
-    setIsUserDashboardOpen(true);
-  };
-
-  const [standApplications, setStandApplications] = useState<StandApplication[]>(() => {
-    const saved = localStorage.getItem('vuka_stand_applications');
-    return saved ? JSON.parse(saved) : [
-      {
-        id: 'APP-ST-101',
-        eventId: 'cfw-6',
-        eventName: 'Congo Food Week — Saison 6',
-        standName: 'Chez Ntemba Grill & Braises',
-        specialty: 'Grillades & Capitaine Braisé',
-        applicantName: 'Dieudonné Ntemba',
-        applicantPhone: '+243 81 234 5678',
-        applicantEmail: 'dieudonne@chezntemba.cd',
-        status: 'APPROVED',
-        createdAt: '2026-09-01T10:00:00.000Z',
-        allocatedStandNumber: 1
-      }
-    ];
-  });
-
-  const submitStandApplication = (data: Omit<StandApplication, 'id' | 'status' | 'createdAt'>): StandApplication => {
-    const newApp: StandApplication = {
-      ...data,
-      id: `APP-ST-${Math.floor(100 + Math.random() * 900)}`,
-      status: 'PENDING',
-      createdAt: new Date().toISOString()
-    };
-    setStandApplications(prev => {
-      const updated = [newApp, ...prev];
-      localStorage.setItem('vuka_stand_applications', JSON.stringify(updated));
-      return updated;
-    });
-    return newApp;
-  };
-
-  // Modal de Vérification de Billet (Anti-Fraude)
-  const [isTicketVerificationOpen, setIsTicketVerificationOpen] = useState<boolean>(false);
-
-  const verifyTicketByCode = (code: string): {
-    status: 'VALID' | 'ALREADY_USED' | 'NOT_FOUND';
-    ticket?: PurchasedTicket;
-    details?: string;
-  } => {
-    const clean = code.trim().toUpperCase();
-    if (!clean) {
-      return { status: 'NOT_FOUND', details: 'Veuillez saisir une référence de billet.' };
-    }
-    const found = purchasedTickets.find(t => 
-      t.ticketId.toUpperCase() === clean || 
-      t.qrCodeToken.toUpperCase().includes(clean) ||
-      clean.includes(t.ticketId.toUpperCase())
-    );
-    if (!found) {
-      return {
-        status: 'NOT_FOUND',
-        details: 'Aucun billet correspondant à cette référence n’a été trouvé dans le registre officiel VUKA Pay.'
-      };
-    }
-    if (found.status === 'SCANNED_ENTERED') {
-      return {
-        status: 'ALREADY_USED',
-        ticket: found,
-        details: `Ce billet a déjà été validé à la porte le ${found.scannedAt ? new Date(found.scannedAt).toLocaleDateString('fr-FR') : 'jour de l\'événement'}.`
-      };
-    }
-    return {
-      status: 'VALID',
-      ticket: found,
-      details: 'Billet 100% authentique et valide. Prêt pour l’accès sécurisé.'
-    };
-  };
-
-  // Likes et abonnements organisateurs
-  const [likedEventIds, setLikedEventIds] = useState<string[]>(() => {
-    const saved = localStorage.getItem('vuka_liked_events');
-    return saved ? JSON.parse(saved) : ['cfw-6', 'kin-jazz'];
-  });
-
-  const toggleLikeEvent = (eventId: string) => {
-    setLikedEventIds(prev => {
-      const next = prev.includes(eventId) ? prev.filter(id => id !== eventId) : [...prev, eventId];
-      localStorage.setItem('vuka_liked_events', JSON.stringify(next));
-      return next;
-    });
-  };
-
-  const [followedOrganizers, setFollowedOrganizers] = useState<string[]>(() => {
-    const saved = localStorage.getItem('vuka_followed_organizers');
-    return saved ? JSON.parse(saved) : ['Fondation Congolicious'];
-  });
-
-  const toggleFollowOrganizer = (organizer: string) => {
-    setFollowedOrganizers(prev => {
-      const next = prev.includes(organizer) ? prev.filter(o => o !== organizer) : [...prev, organizer];
-      localStorage.setItem('vuka_followed_organizers', JSON.stringify(next));
-      return next;
-    });
-  };
-
-  const openPublishModal = (preselectedType?: ActivityType) => {
-    setPublishPreselectedType(preselectedType || null);
-    if (!currentUser) {
-      setPendingPostAuthAction('PUBLISH_MODAL');
-      setAuthModalMode('LOGIN');
-      setIsAuthModalOpen(true);
-      return;
-    }
+  const continuePendingPublish = (roles?: RadarRole[]) => {
+    if (!publishIntentPending) return false;
+    setPublishIntentPending(false);
+    if (!roles?.includes('ORGANIZER')) return false;
     setIsPublishModalOpen(true);
-  };
-
-  const addOrganizerEvent = (newEventData: Omit<VukaPublishedEvent, 'id' | 'ticketsSold' | 'revenueUSD' | 'scannedEntries'>) => {
-    const newEvent: VukaPublishedEvent = {
-      ...newEventData,
-      id: `evt-${Date.now().toString().slice(-6)}`,
-      ticketsSold: 0,
-      revenueUSD: 0,
-      scannedEntries: 0
-    };
-    setPublishedEvents(prev => {
-      const updated = [newEvent, ...prev];
-      localStorage.setItem('vuka_published_events', JSON.stringify(updated));
-      return updated;
-    });
-  };
-
-  // Navigation par rôle (rétrocompatibilité)
-  const [currentRole, setCurrentRole] = useState<UserRole>('PUBLIC');
-  
-  // Billetterie
-  const [tickets, setTickets] = useState<TicketDefinition[]>(MOCK_TICKETS);
-  const [purchasedTickets, setPurchasedTickets] = useState<PurchasedTicket[]>(() => {
-    const saved = localStorage.getItem('vuka_purchased_tickets');
-    return saved ? JSON.parse(saved) : INITIAL_PURCHASED_TICKETS;
-  });
-
-  // Wallet
-  const [wallet, setWallet] = useState<FestivalierWallet>(() => {
-    const saved = localStorage.getItem('vuka_festivalier_wallet');
-    return saved ? JSON.parse(saved) : INITIAL_FESTIVALIER_WALLET;
-  });
-
-  // Stands & Menus
-  const [stands, setStands] = useState<Stand[]>(() => {
-    const saved = localStorage.getItem('vuka_stands');
-    return saved ? JSON.parse(saved) : MOCK_STANDS;
-  });
-  const [activeStandId, setActiveStandId] = useState<string>('stand-1');
-  const [menuItems, setMenuItems] = useState<MenuItem[]>(() => {
-    const saved = localStorage.getItem('vuka_menu_items');
-    return saved ? JSON.parse(saved) : MOCK_MENU_ITEMS;
-  });
-
-  // Espace Marchand & Standier
-  const [myMerchantStandId, setMyMerchantStandId] = useState<string>(() => {
-    return localStorage.getItem('vuka_my_merchant_stand_id') || 'stand-1';
-  });
-  const [isMerchantActive, setIsMerchantActive] = useState<boolean>(() => {
-    const saved = localStorage.getItem('vuka_merchant_active');
-    return saved !== null ? JSON.parse(saved) : true;
-  });
-  const [merchantLinkedEventId, setMerchantLinkedEventId] = useState<string>(() => {
-    return localStorage.getItem('vuka_merchant_linked_event_id') || 'cfw-6';
-  });
-
-  useEffect(() => {
-    localStorage.setItem('vuka_my_merchant_stand_id', myMerchantStandId);
-  }, [myMerchantStandId]);
-
-  useEffect(() => {
-    localStorage.setItem('vuka_merchant_active', JSON.stringify(isMerchantActive));
-  }, [isMerchantActive]);
-
-  useEffect(() => {
-    localStorage.setItem('vuka_merchant_linked_event_id', merchantLinkedEventId);
-  }, [merchantLinkedEventId]);
-
-  // Demandes de réassort
-  const [stockRequests, setStockRequests] = useState<StockRequest[]>(() => {
-    const saved = localStorage.getItem('vuka_stock_requests');
-    return saved ? JSON.parse(saved) : [
-      {
-        id: 'REQ-101',
-        standId: 'stand-1',
-        standName: 'Chez Ntemba Grill & Braises',
-        productId: 'prod-101',
-        productName: 'Capitaine Braisé Entier (1kg)',
-        requestedQuantity: 20,
-        reason: 'Forte affluence prévue ce soir, stock restant critique (24 pcs).',
-        requestedAt: new Date(Date.now() - 3600000).toISOString(),
-        status: 'PENDING'
-      }
-    ];
-  });
-
-  // Transactions
-  const [transactions, setTransactions] = useState<CashlessTransaction[]>(() => {
-    const saved = localStorage.getItem('vuka_transactions');
-    return saved ? JSON.parse(saved) : INITIAL_TRANSACTIONS;
-  });
-
-  // Clôtures
-  const [dailyClosingReports, setDailyClosingReports] = useState<DailyClosingReport[]>([]);
-
-  // Mode Offline-First
-  const [isOffline, setIsOffline] = useState<boolean>(false);
-  const [offlineQueue, setOfflineQueue] = useState<CashlessTransaction[]>([]);
-
-  // Synchronisation avec localStorage
-  useEffect(() => {
-    localStorage.setItem('vuka_purchased_tickets', JSON.stringify(purchasedTickets));
-  }, [purchasedTickets]);
-
-  useEffect(() => {
-    localStorage.setItem('vuka_festivalier_wallet', JSON.stringify(wallet));
-  }, [wallet]);
-
-  useEffect(() => {
-    localStorage.setItem('vuka_stands', JSON.stringify(stands));
-  }, [stands]);
-
-  useEffect(() => {
-    localStorage.setItem('vuka_menu_items', JSON.stringify(menuItems));
-  }, [menuItems]);
-
-  useEffect(() => {
-    localStorage.setItem('vuka_stock_requests', JSON.stringify(stockRequests));
-  }, [stockRequests]);
-
-  useEffect(() => {
-    localStorage.setItem('vuka_transactions', JSON.stringify(transactions));
-  }, [transactions]);
-
-  // Achat de billets en ligne avec Quantité & choix du paiement (Module VUKA Ticket Universel)
-  const buyTickets = async (
-    ticketDefId: string, 
-    quantity: number,
-    buyerName: string, 
-    buyerPhone: string, 
-    buyerEmail: string,
-    paymentMethod: 'MPESA' | 'WALLET' = 'MPESA',
-    eventInfo?: {
-      eventId?: string;
-      eventTitle?: string;
-      tierName?: string;
-      priceUSD?: number;
-    }
-  ): Promise<PurchasedTicket[]> => {
-    const qty = Math.max(1, Math.floor(quantity));
-    const ticketDef = tickets.find(t => t.id === ticketDefId);
-    if (!ticketDef && !eventInfo) throw new Error("Billet introuvable");
-
-    const effectivePrice = eventInfo?.priceUSD ?? ticketDef?.priceUSD ?? 10;
-    const totalPrice = effectivePrice * qty;
-
-    // Si paiement par portefeuille Cashless, vérifier et débiter le solde
-    if (paymentMethod === 'WALLET') {
-      if (wallet.balanceUSD < totalPrice) {
-        throw new Error(`Solde insuffisant dans votre portefeuille (${formatUSD(wallet.balanceUSD)}). Veuillez recharger votre portefeuille ou choisir M-Pesa.`);
-      }
-      const newBalance = Math.round((wallet.balanceUSD - totalPrice) * 100) / 100;
-      setWallet(prev => {
-        const updated = { ...prev, balanceUSD: newBalance };
-        localStorage.setItem('vuka_festivalier_wallet', JSON.stringify(updated));
-        return updated;
-      });
-    } else {
-      // Simulation latence réseau M-Pesa C2B
-      await new Promise(r => setTimeout(r, 600));
-    }
-
-    const prefix = eventInfo?.eventId 
-      ? eventInfo.eventId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 5).toUpperCase()
-      : (ticketDefId.startsWith('pass-') ? 'CFW6' : 'VUKA');
-
-    const effectiveName = eventInfo?.tierName 
-      ? (eventInfo.eventTitle ? `${eventInfo.eventTitle} — ${eventInfo.tierName}` : eventInfo.tierName)
-      : (ticketDef?.name || 'Billet Officiel VUKA');
-
-    const generatedTickets: PurchasedTicket[] = [];
-    const nowIso = new Date().toISOString();
-
-    for (let i = 0; i < qty; i++) {
-      const ticketId = `TCK-${prefix}-${Math.floor(1000 + Math.random() * 9000)}`;
-      const passName = qty > 1 ? `${effectiveName} (Place ${i + 1}/${qty})` : effectiveName;
-      const tck: PurchasedTicket = {
-        ticketId,
-        ticketDefId,
-        ticketName: passName,
-        buyerName,
-        buyerPhone,
-        buyerEmail,
-        pricePaidUSD: effectivePrice,
-        purchaseDate: nowIso,
-        qrCodeToken: `VUKA-${ticketId}-${Date.now()}-${i}`,
-        status: 'VALID'
-      };
-      generatedTickets.push(tck);
-    }
-
-    setPurchasedTickets(prev => {
-      const updated = [...generatedTickets, ...prev];
-      localStorage.setItem('vuka_purchased_tickets', JSON.stringify(updated));
-      return updated;
-    });
-
-    // Mettre à jour la quantité restante si le ticket de base existe
-    if (ticketDef) {
-      setTickets(prev => prev.map(t => {
-        if (t.id === ticketDefId) {
-          return { ...t, remainingQuantity: Math.max(0, t.remainingQuantity - qty) };
-        }
-        return t;
-      }));
-    }
-
-    // Mettre à jour les statistiques de l'événement correspondant
-    const targetEventId = eventInfo?.eventId || (ticketDefId.startsWith('pass-') ? 'cfw-6' : undefined);
-    if (targetEventId) {
-      setPublishedEvents(prev => {
-        const updated = prev.map(evt => {
-          if (evt.id === targetEventId) {
-            return {
-              ...evt,
-              ticketsSold: evt.ticketsSold + qty,
-              revenueUSD: evt.revenueUSD + totalPrice
-            };
-          }
-          return evt;
-        });
-        localStorage.setItem('vuka_published_events', JSON.stringify(updated));
-        return updated;
-      });
-    }
-
-    // Si payé avec le portefeuille, enregistrer la transaction correspondante
-    if (paymentMethod === 'WALLET') {
-      const tx: CashlessTransaction = {
-        id: `TX-TCK-${Date.now().toString().slice(-6)}`,
-        timestamp: nowIso,
-        type: 'PAYMENT',
-        amountUSD: totalPrice,
-        festivalierId: currentUser?.id || wallet.id,
-        festivalierPhone: buyerPhone,
-        paymentMethod: 'WALLET_QR_DYNAMIC',
-        commissionAmountUSD: 0,
-        merchantNetUSD: totalPrice,
-        isSynced: true,
-        notes: `Achat ${qty} billet(s) — ${effectiveName}`
-      };
-      setTransactions(prev => {
-        const updated = [tx, ...prev];
-        localStorage.setItem('vuka_transactions', JSON.stringify(updated));
-        return updated;
-      });
-    }
-
-    // Si le festivalier n'était pas connecté, créer sa session automatiquement pour qu'il voie ses billets
-    if (!currentUser) {
-      const createdUser: UserAccount = {
-        id: `usr-${Date.now().toString().slice(-6)}`,
-        name: buyerName,
-        email: buyerEmail,
-        phone: buyerPhone,
-        walletId: `wal-${Date.now().toString().slice(-4)}`,
-        createdAt: nowIso,
-        isVerified: true
-      };
-      setCurrentUser(createdUser);
-      localStorage.setItem('vuka_current_user', JSON.stringify(createdUser));
-    }
-
-    return generatedTickets;
-  };
-
-  // Wrapper rétrocompatible pour les appels unitaires existants
-  const buyTicket = async (
-    ticketDefId: string, 
-    buyerName: string, 
-    buyerPhone: string, 
-    buyerEmail: string,
-    eventInfo?: {
-      eventId?: string;
-      eventTitle?: string;
-      tierName?: string;
-      priceUSD?: number;
-    }
-  ): Promise<PurchasedTicket> => {
-    const list = await buyTickets(ticketDefId, 1, buyerName, buyerPhone, buyerEmail, 'MPESA', eventInfo);
-    return list[0];
-  };
-
-  // Lier un bracelet RFID à un billet spécifique
-  const linkRFIDToTicket = (ticketId: string, rfidTagId: string) => {
-    setPurchasedTickets(prev => {
-      const updated = prev.map(t => t.ticketId === ticketId ? { ...t, rfidTagId } : t);
-      localStorage.setItem('vuka_purchased_tickets', JSON.stringify(updated));
-      return updated;
-    });
-  };
-
-  // Mise à jour du profil utilisateur (Nom, téléphone, email, photo)
-  const updateUserProfile = (data: Partial<UserAccount>) => {
-    if (!currentUser) return;
-    const updated: UserAccount = { ...currentUser, ...data };
-    setCurrentUser(updated);
-    localStorage.setItem('vuka_current_user', JSON.stringify(updated));
-    if (data.name) {
-      setWallet(w => {
-        const upd = { ...w, festivalierName: data.name! };
-        localStorage.setItem('vuka_festivalier_wallet', JSON.stringify(upd));
-        return upd;
-      });
-    }
-    if (data.phone) {
-      setWallet(w => {
-        const upd = { ...w, phone: data.phone! };
-        localStorage.setItem('vuka_festivalier_wallet', JSON.stringify(upd));
-        return upd;
-      });
-    }
-  };
-
-  // Paiement Cashless direct pour un produit/stand via scan QR code
-  const payWithWalletForProduct = async (
-    standId: string, 
-    productId: string, 
-    productName: string, 
-    priceUSD: number
-  ): Promise<{ success: boolean; transaction?: CashlessTransaction; error?: string }> => {
-    if (wallet.balanceUSD < priceUSD) {
-      return { 
-        success: false, 
-        error: `Solde insuffisant (${formatUSD(wallet.balanceUSD)}). Veuillez recharger votre portefeuille Cashless pour effectuer cet achat.` 
-      };
-    }
-
-    const newBal = Math.round((wallet.balanceUSD - priceUSD) * 100) / 100;
-    setWallet(prev => {
-      const updated = { ...prev, balanceUSD: newBal };
-      localStorage.setItem('vuka_festivalier_wallet', JSON.stringify(updated));
-      return updated;
-    });
-
-    const stand = stands.find(s => s.id === standId) || stands[0];
-    const commRate = stand?.commissionPercent || 10;
-    const commAmount = Math.round((priceUSD * (commRate / 100)) * 100) / 100;
-    const netMerchant = Math.round((priceUSD - commAmount) * 100) / 100;
-
-    const tx: CashlessTransaction = {
-      id: `TX-SCAN-${Date.now().toString().slice(-6)}`,
-      timestamp: new Date().toISOString(),
-      type: 'PAYMENT',
-      amountUSD: priceUSD,
-      festivalierId: currentUser?.id || wallet.id,
-      festivalierPhone: currentUser?.phone || wallet.phone,
-      standId: stand?.id || standId,
-      standName: stand?.name || 'Stand Partenaire',
-      items: [{
-        productId,
-        productName,
-        quantity: 1,
-        priceUSD
-      }],
-      paymentMethod: 'WALLET_QR_DYNAMIC',
-      commissionAmountUSD: commAmount,
-      merchantNetUSD: netMerchant,
-      isSynced: true,
-      notes: `Achat QR Code Stand — ${productName}`
-    };
-
-    setTransactions(prev => {
-      const updated = [tx, ...prev];
-      localStorage.setItem('vuka_transactions', JSON.stringify(updated));
-      return updated;
-    });
-
-    setStands(prev => {
-      const updated = prev.map(s => {
-        if (s.id === standId || s.id === stand?.id) {
-          return {
-            ...s,
-            totalSalesUSD: Math.round((s.totalSalesUSD + priceUSD) * 100) / 100,
-            transactionsCount: s.transactionsCount + 1
-          };
-        }
-        return s;
-      });
-      localStorage.setItem('vuka_stands', JSON.stringify(updated));
-      return updated;
-    });
-
-    return { success: true, transaction: tx };
-  };
-
-  // Fonctions Marchand / Standier
-  const addMerchantProduct = (item: Omit<MenuItem, 'id'>): MenuItem => {
-    const newId = `prod-${Date.now().toString().slice(-6)}`;
-    const newItem: MenuItem = { ...item, id: newId };
-    setMenuItems(prev => {
-      const updated = [newItem, ...prev];
-      localStorage.setItem('vuka_menu_items', JSON.stringify(updated));
-      return updated;
-    });
-    return newItem;
-  };
-
-  const updateMerchantProduct = (productId: string, data: Partial<MenuItem>) => {
-    setMenuItems(prev => {
-      const updated = prev.map(p => p.id === productId ? { ...p, ...data } : p);
-      localStorage.setItem('vuka_menu_items', JSON.stringify(updated));
-      return updated;
-    });
-  };
-
-  const deleteMerchantProduct = (productId: string) => {
-    setMenuItems(prev => {
-      const updated = prev.filter(p => p.id !== productId);
-      localStorage.setItem('vuka_menu_items', JSON.stringify(updated));
-      return updated;
-    });
-  };
-
-  // Fonctions Organisateur
-  const updateStandCommissionRate = (standId: string, commissionPercent: number) => {
-    setStands(prev => {
-      const updated = prev.map(s => s.id === standId ? { ...s, commissionPercent } : s);
-      localStorage.setItem('vuka_stands', JSON.stringify(updated));
-      return updated;
-    });
-  };
-
-  const addStandToOrganizerEvent = (eventId: string, standData: { name: string; ownerPhone: string; commissionPercent: number; category?: string }) => {
-    const newStandNumber = stands.length + 1;
-    const newStand: Stand = {
-      id: `stand-${Date.now().toString().slice(-4)}`,
-      number: newStandNumber,
-      name: standData.name,
-      category: standData.category || 'Stand Partenaire',
-      ownerName: standData.name,
-      ownerPhoneMpesa: standData.ownerPhone,
-      locationZone: 'Zone Partenaires',
-      totalSalesUSD: 0,
-      transactionsCount: 0,
-      isOnline: true,
-      eventId,
-      commissionPercent: standData.commissionPercent
-    };
-    setStands(prev => {
-      const updated = [...prev, newStand];
-      localStorage.setItem('vuka_stands', JSON.stringify(updated));
-      return updated;
-    });
-  };
-
-  const removeStandFromOrganizerEvent = (_eventId: string, standId: string) => {
-    setStands(prev => {
-      const updated = prev.filter(s => s.id !== standId);
-      localStorage.setItem('vuka_stands', JSON.stringify(updated));
-      return updated;
-    });
-  };
-
-  // Recharge du portefeuille numérique (Module VUKA Pay)
-  const topUpWallet = async (amountUSD: number, phoneMpesa: string): Promise<boolean> => {
-    if (amountUSD <= 0) return false;
-
-    // Simulation confirmation M-Pesa
-    await new Promise(r => setTimeout(r, 700));
-
-    setWallet(prev => ({
-      ...prev,
-      balanceUSD: prev.balanceUSD + amountUSD,
-      lastTopUpDate: new Date().toISOString()
-    }));
-
-    const newTx: CashlessTransaction = {
-      id: `TXN-TOP-${Date.now().toString().slice(-6)}`,
-      timestamp: new Date().toISOString(),
-      type: 'TOPUP',
-      amountUSD,
-      festivalierId: wallet.id,
-      festivalierPhone: phoneMpesa,
-      paymentMethod: 'MPESA_C2B',
-      commissionAmountUSD: 0,
-      merchantNetUSD: amountUSD,
-      isSynced: !isOffline,
-      notes: `Recharge M-Pesa instantanée`
-    };
-
-    setTransactions(prev => [newTx, ...prev]);
     return true;
   };
 
-  // Authentification Festivalier / Création de compte
-  const registerUser = async (name: string, email: string, phone: string, _password?: string): Promise<UserAccount> => {
+  const loginUser = async (identifier: string, password: string): Promise<UserAccount> => {
+    const clean = identifier.trim();
+    try {
+      const response = await apiRequest<{ token: string; user: Partial<UserAccount> }>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ identifier: clean, password })
+      });
+      saveApiToken(response.token);
+      const apiUser = userFromApi(response.user);
+      setCurrentUser(apiUser);
+      rememberUserRoles(apiUser);
+      setIsAuthModalOpen(false);
+      if (!continuePendingPublish(apiUser.roles)) setActiveTab('ACCOUNT');
+      return apiUser;
+    } catch (error) {
+      if (!canUseLocalPreviewFallback(error)) throw error;
+    }
+
+    const email = clean.includes('@') ? clean : `${clean.replace(/[^a-z0-9]/gi, '') || 'festivalier'}@radarfever.cd`;
+    const nameFromEmail = email.split('@')[0].replace(/[._-]+/g, ' ').trim();
+    const previousAccount = recalledUserRoles(clean);
+    const user: UserAccount = {
+      id: previousAccount?.id || userIdFromEmail(email),
+      name: nameFromEmail.replace(/\b\w/g, (letter) => letter.toUpperCase()) || 'Festivalier RADAR',
+      pseudo: `@${email.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '') || 'fievre'}`,
+      email,
+      phone: clean.includes('@') ? '' : clean,
+      countryCode: '+243',
+      preferredGenres: ['Afro House', 'Ndombolo'],
+      showPastEvents: true,
+      roles: previousAccount?.roles || ['FESTIVALIER'],
+      blockedUserIds: [],
+      createdAt: new Date().toISOString()
+    };
+    setCurrentUser(user);
+    rememberUserRoles(user);
+    setIsAuthModalOpen(false);
+    if (!continuePendingPublish(user.roles)) setActiveTab('ACCOUNT');
+    return user;
+  };
+
+  const registerUser = async (
+    name: string,
+    email: string,
+    phone: string,
+    password: string,
+    roles: RadarRole[] = ['FESTIVALIER']
+  ): Promise<UserAccount> => {
+    try {
+      const response = await apiRequest<{ token: string; user: Partial<UserAccount> }>('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({ name, email, phone, password, roles })
+      });
+      saveApiToken(response.token);
+      const apiUser = userFromApi(response.user);
+      setCurrentUser(apiUser);
+      rememberUserRoles(apiUser);
+      setIsAuthModalOpen(false);
+      if (!continuePendingPublish(apiUser.roles)) setActiveTab('ACCOUNT');
+      return apiUser;
+    } catch (error) {
+      if (!canUseLocalPreviewFallback(error)) throw error;
+    }
+
     const newUser: UserAccount = {
-      id: `usr-${Date.now().toString().slice(-6)}`,
+      id: userIdFromEmail(email),
       name: name.trim(),
+      pseudo: `@${name.trim().toLowerCase().replace(/[^a-z0-9]/g, '') || 'fievre'}`,
       email: email.trim(),
       phone: phone.trim(),
-      walletId: `wal-${Date.now().toString().slice(-4)}`,
-      createdAt: new Date().toISOString(),
-      isVerified: true
+      countryCode: '+243',
+      preferredGenres: ['Afro House', 'Ndombolo'],
+      showPastEvents: true,
+      roles,
+      blockedUserIds: [],
+      createdAt: new Date().toISOString()
     };
     setCurrentUser(newUser);
-    localStorage.setItem('vuka_current_user', JSON.stringify(newUser));
-
-    setWallet(prev => ({
-      ...prev,
-      id: newUser.walletId,
-      festivalierName: newUser.name,
-      phone: newUser.phone
-    }));
-
+    rememberUserRoles(newUser);
     setIsAuthModalOpen(false);
-    if (pendingPostAuthAction === 'PUBLISH_MODAL') {
-      setPendingPostAuthAction(null);
-      setIsPublishModalOpen(true);
-    }
+    if (!continuePendingPublish(newUser.roles)) setActiveTab('ACCOUNT');
     return newUser;
   };
 
-  const loginUser = async (identifier: string, _password?: string): Promise<UserAccount> => {
-    const isEmail = identifier.includes('@');
-    const existingUser: UserAccount = {
-      id: currentUser ? currentUser.id : `usr-${Date.now().toString().slice(-6)}`,
-      name: currentUser ? currentUser.name : (isEmail ? identifier.split('@')[0] : 'Festivalier VUKA'),
-      email: isEmail ? identifier : (currentUser?.email || 'festivalier@vuka.cd'),
-      phone: !isEmail ? identifier : (currentUser?.phone || '+243 81 234 5678'),
-      walletId: wallet.id,
-      createdAt: currentUser?.createdAt || new Date().toISOString(),
-      isVerified: true
-    };
-    setCurrentUser(existingUser);
-    localStorage.setItem('vuka_current_user', JSON.stringify(existingUser));
-    setIsAuthModalOpen(false);
-    if (pendingPostAuthAction === 'PUBLISH_MODAL') {
-      setPendingPostAuthAction(null);
-      setIsPublishModalOpen(true);
-    }
-    return existingUser;
-  };
-
   const logoutUser = () => {
+    saveApiToken(null);
     setCurrentUser(null);
-    localStorage.removeItem('vuka_current_user');
-    setAppViewMode('PUBLIC_LANDING');
+    setActiveTab('RADAR');
   };
 
-  // Demande de remboursement de solde restant (Cashless refund CDC)
-  const refundWalletBalance = async (phoneMpesa: string): Promise<{ success: boolean; amountRefundedUSD: number }> => {
-    if (wallet.balanceUSD <= 0) return { success: false, amountRefundedUSD: 0 };
-    const refundAmount = wallet.balanceUSD;
+  const updateUserProfile = (data: Partial<UserAccount>) => {
+    if (!currentUser) return;
+    const updatedUser = { ...currentUser, ...data };
+    setCurrentUser(updatedUser);
+    rememberUserRoles(updatedUser);
+  };
 
-    // Simulation virement M-Pesa B2C
-    await new Promise(r => setTimeout(r, 900));
+  const toggleUserRole = (role: RadarRole) => {
+    if (!currentUser) return;
+    const has = currentUser.roles.includes(role);
+    const next = has
+      ? currentUser.roles.filter((r) => r !== role)
+      : [...currentUser.roles, role];
+    if (next.length === 0) next.push('FESTIVALIER');
+    const updatedUser = { ...currentUser, roles: next };
+    setCurrentUser(updatedUser);
+    rememberUserRoles(updatedUser);
+  };
 
-    setWallet(prev => ({
-      ...prev,
-      balanceUSD: 0
-    }));
+  const toggleFollowEntity = (entityId: string) => {
+    const isFollowing = followedEntityIds.includes(entityId);
+    setFollowedEntityIds((prev) =>
+      isFollowing ? prev.filter((id) => id !== entityId) : [...prev, entityId]
+    );
+    setEntities((prev) =>
+      prev.map((ent) =>
+        ent.id === entityId
+          ? { ...ent, followersCount: Math.max(0, ent.followersCount + (isFollowing ? -1 : 1)) }
+          : ent
+      )
+    );
+  };
 
-    const refundTx: CashlessTransaction = {
-      id: `TXN-REF-${Date.now().toString().slice(-6)}`,
-      timestamp: new Date().toISOString(),
-      type: 'REFUND',
-      amountUSD: refundAmount,
-      festivalierId: wallet.id,
-      festivalierPhone: phoneMpesa,
-      paymentMethod: 'MPESA_B2C_PAYOUT',
-      commissionAmountUSD: 0,
-      merchantNetUSD: refundAmount,
-      isSynced: true,
-      notes: `Remboursement solde festivalier sur M-Pesa (${phoneMpesa})`
+  const buyTickets = async ({
+    eventId,
+    tierId,
+    quantity,
+    holderName,
+    holderPhone,
+    holderEmail
+  }: {
+    eventId: string;
+    tierId: string;
+    quantity: number;
+    holderName: string;
+    holderPhone: string;
+    holderEmail: string;
+  }): Promise<RadarTicket[]> => {
+    const targetEvent = events.find((e) => e.id === eventId);
+    const targetTier = targetEvent?.tiers.find((t) => t.id === tierId);
+    if (!targetEvent || !targetTier) {
+      throw new Error('Événement ou catégorie de billet introuvable');
+    }
+    const qty = Math.max(1, Math.min(10, quantity));
+    if (targetTier.remaining < qty) {
+      throw new Error('Quota de billets insuffisant pour cette catégorie');
+    }
+
+    const issued: RadarTicket[] = Array.from({ length: qty }, (_, idx) => {
+      const qrToken = generateUniqueQRToken('RF');
+      return {
+        ticketId: `TCK-${qrToken}`,
+        eventId: targetEvent.id,
+        eventTitle: targetEvent.title,
+        eventDateLabel: targetEvent.dateLabel,
+        eventCommune: targetEvent.commune,
+        venueName: targetEvent.venueName,
+        tierId: targetTier.id,
+        tierName: targetTier.name,
+        holderName: qty > 1 ? `${holderName.trim()} (${idx + 1}/${qty})` : holderName.trim(),
+        holderPhone: holderPhone.trim(),
+        holderEmail: holderEmail.trim(),
+        pricePaidCDF: targetTier.priceCDF,
+        pricePaidUSD: targetTier.priceUSD,
+        qrToken,
+        status: 'VALID',
+        purchasedAt: new Date().toISOString()
+      };
+    });
+
+    setTickets((prev) => [...issued, ...prev]);
+    setEvents((prev) =>
+      prev.map((ev) =>
+        ev.id === eventId
+          ? {
+              ...ev,
+              ticketsSold: ev.ticketsSold + qty,
+              tiers: ev.tiers.map((t) =>
+                t.id === tierId ? { ...t, remaining: Math.max(0, t.remaining - qty) } : t
+              )
+            }
+          : ev
+      )
+    );
+    return issued;
+  };
+
+  const transferTicket = (
+    ticketId: string,
+    recipientName: string,
+    recipientPhone: string
+  ): { success: boolean; newTicket?: RadarTicket; error?: string } => {
+    const orig = tickets.find((t) => t.ticketId === ticketId);
+    if (!orig) return { success: false, error: 'Billet introuvable.' };
+    if (orig.status !== 'VALID') {
+      return { success: false, error: 'Seul un billet valide non scanné peut être transféré.' };
+    }
+    const newQr = generateUniqueQRToken('RF');
+    const newTicket: RadarTicket = {
+      ...orig,
+      ticketId: `TCK-${newQr}`,
+      holderName: recipientName.trim(),
+      holderPhone: recipientPhone.trim(),
+      qrToken: newQr,
+      status: 'VALID',
+      purchasedAt: new Date().toISOString()
     };
 
-    setTransactions(prev => [refundTx, ...prev]);
-    return { success: true, amountRefundedUSD: refundAmount };
+    // L'ancien QR est immediatement annule (regle Brief page 5)
+    setTickets((prev) => [
+      newTicket,
+      ...prev.map((t) =>
+        t.ticketId === ticketId
+          ? { ...t, status: 'TRANSFERRED' as const, transferredToName: recipientName.trim() }
+          : t
+      )
+    ]);
+    return { success: true, newTicket };
   };
 
-  // Liaison de bracelet RFID physique MIFARE
-  const linkRFIDToWallet = (rfidTagId: string) => {
-    setWallet(prev => {
-      const updated = { ...prev, rfidTagId: rfidTagId.trim() };
-      localStorage.setItem('vuka_festivalier_wallet', JSON.stringify(updated));
-      return updated;
+  const scanGateTicket = (qrOrId: string) => {
+    const clean = qrOrId.trim().toUpperCase();
+    const match = tickets.find(
+      (t) => t.ticketId.toUpperCase() === clean || t.qrToken.toUpperCase() === clean
+    );
+    if (!match) {
+      return {
+        success: false,
+        status: 'NOT_FOUND' as const,
+        message: 'QR inconnu. Aucun billet RADAR FEVER trouvé pour ce code.'
+      };
+    }
+    if (match.status === 'TRANSFERRED' || match.status === 'CANCELLED') {
+      return {
+        success: false,
+        status: 'CANCELLED' as const,
+        ticket: match,
+        message: 'Billet annulé suite à un transfert. Seul le nouveau QR est actif.'
+      };
+    }
+    if (match.status === 'SCANNED_ENTERED') {
+      return {
+        success: false,
+        status: 'ALREADY_USED' as const,
+        ticket: match,
+        message: `ALERTE ANTI-PASSBACK : Billet déjà scanné à ${match.scannedAt ? new Date(match.scannedAt).toLocaleTimeString('fr-FR') : 'l’entrée'}.`
+      };
+    }
+
+    const nowISO = new Date().toISOString();
+    const updated: RadarTicket = { ...match, status: 'SCANNED_ENTERED', scannedAt: nowISO };
+    setTickets((prev) => prev.map((t) => (t.ticketId === match.ticketId ? updated : t)));
+    setEvents((prev) =>
+      prev.map((ev) =>
+        ev.id === match.eventId ? { ...ev, entriesScanned: ev.entriesScanned + 1 } : ev
+      )
+    );
+    return {
+      success: true,
+      status: 'VALID' as const,
+      ticket: updated,
+      message: `Entrée validée pour ${match.holderName}. Demandes au DJ débloquées !`
+    };
+  };
+
+  const verifyTicketByCode = (qrOrId: string) => {
+    const clean = qrOrId.trim().toUpperCase();
+    const match = tickets.find(
+      (t) => t.ticketId.toUpperCase() === clean || t.qrToken.toUpperCase() === clean
+    );
+    if (!match) {
+      return {
+        status: 'NOT_FOUND' as const,
+        details: 'Code introuvable dans le registre officiel RADAR FEVER.'
+      };
+    }
+    if (match.status === 'VALID') {
+      return {
+        status: 'VALID' as const,
+        ticket: match,
+        details: `Billet nominatif authentique (${match.tierName}) pour ${match.eventTitle}.`
+      };
+    }
+    if (match.status === 'SCANNED_ENTERED') {
+      return {
+        status: 'ALREADY_USED' as const,
+        ticket: match,
+        details: `Billet authentique déjà scanné à l’entrée de ${match.eventTitle}.`
+      };
+    }
+    return {
+      status: 'CANCELLED' as const,
+      ticket: match,
+      details: 'Ancien QR annulé après transfert.'
+    };
+  };
+
+  const hasScannedTicketForEvent = (eventId: string) => {
+    return tickets.some((t) => t.eventId === eventId && t.status === 'SCANNED_ENTERED');
+  };
+
+  const getUserActiveRequestsCountInSlot = (slotId: string) => {
+    if (!currentUser) return 0;
+    return songRequests.filter(
+      (r) =>
+        r.slotId === slotId &&
+        (r.status === 'SENT' || r.status === 'ACCEPTED') &&
+        (r.requesterUserId === currentUser.id || r.voterUserIds.includes(currentUser.id))
+    ).length;
+  };
+
+  const submitOrVoteSongRequest = (slotId: string, title: string, artist: string) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return { success: false, mode: 'BLOCKED' as const, message: 'Connecte-toi pour proposer un son.' };
+    }
+    const slot = djSlots.find((s) => s.id === slotId);
+    if (!slot) return { success: false, mode: 'BLOCKED' as const, message: 'Créneau DJ introuvable.' };
+    if (slot.isPaused) {
+      return { success: false, mode: 'BLOCKED' as const, message: 'Le DJ a mis les demandes en pause pour le moment.' };
+    }
+    if (!hasScannedTicketForEvent(slot.eventId)) {
+      return {
+        success: false,
+        mode: 'BLOCKED' as const,
+        message: 'Billet scanné à l’entrée requis pour proposer un son pendant la soirée.'
+      };
+    }
+
+    const normTitle = title.trim().toLowerCase();
+    const normArtist = artist.trim().toLowerCase();
+    const existing = songRequests.find(
+      (r) =>
+        r.slotId === slotId &&
+        r.status !== 'REFUSED' &&
+        r.status !== 'EXPIRED' &&
+        r.title.trim().toLowerCase() === normTitle &&
+        (!normArtist || r.artist.trim().toLowerCase().includes(normArtist))
+    );
+
+    if (existing) {
+      if (existing.voterUserIds.includes(currentUser.id)) {
+        return { success: false, mode: 'BLOCKED' as const, message: 'Tu as déjà voté pour ce titre.' };
+      }
+      if (getUserActiveRequestsCountInSlot(slotId) >= 3) {
+        return { success: false, mode: 'BLOCKED' as const, message: 'Limite atteinte : 3 demandes actives par créneau.' };
+      }
+      setSongRequests((prev) =>
+        prev.map((r) =>
+          r.id === existing.id
+            ? { ...r, voterUserIds: [...r.voterUserIds, currentUser.id], votesCount: r.votesCount + 1 }
+            : r
+        )
+      );
+      return {
+        success: true,
+        mode: 'VOTED' as const,
+        message: 'Titre déjà demandé : ta demande compte comme un vote !'
+      };
+    }
+
+    if (getUserActiveRequestsCountInSlot(slotId) >= 3) {
+      return { success: false, mode: 'BLOCKED' as const, message: 'Limite atteinte : 3 demandes actives max par créneau.' };
+    }
+
+    const created: SongRequest = {
+      id: `req-${Date.now()}`,
+      slotId,
+      eventId: slot.eventId,
+      title: title.trim(),
+      artist: artist.trim() || 'Artiste libre',
+      requesterUserId: currentUser.id,
+      requesterName: currentUser.pseudo || currentUser.name,
+      voterUserIds: [currentUser.id],
+      votesCount: 1,
+      status: 'SENT',
+      createdAt: new Date().toISOString()
+    };
+    setSongRequests((prev) => [created, ...prev]);
+    return { success: true, mode: 'CREATED' as const, message: 'Son envoyé dans la file du DJ !' };
+  };
+
+  const voteSongRequest = (requestId: string) => {
+    if (!currentUser) {
+      setIsAuthModalOpen(true);
+      return { success: false, message: 'Connecte-toi pour voter.' };
+    }
+    const req = songRequests.find((r) => r.id === requestId);
+    if (!req) return { success: false, message: 'Demande introuvable.' };
+    if (!hasScannedTicketForEvent(req.eventId)) {
+      return { success: false, message: 'Billet scanné requis pour voter pendant l’événement.' };
+    }
+    if (req.voterUserIds.includes(currentUser.id)) {
+      return { success: false, message: 'Vote déjà enregistré sur ce titre.' };
+    }
+    if (getUserActiveRequestsCountInSlot(req.slotId) >= 3) {
+      return { success: false, message: 'Limite de 3 demandes actives par créneau atteinte.' };
+    }
+    setSongRequests((prev) =>
+      prev.map((r) =>
+        r.id === requestId
+          ? { ...r, voterUserIds: [...r.voterUserIds, currentUser.id], votesCount: r.votesCount + 1 }
+          : r
+      )
+    );
+    return { success: true, message: 'Vote ajouté !' };
+  };
+
+  const djSetRequestStatus = (requestId: string, status: 'ACCEPTED' | 'PLAYED' | 'REFUSED') => {
+    const now = new Date();
+    const playedAt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    setSongRequests((prev) =>
+      prev.map((r) =>
+        r.id === requestId
+          ? { ...r, status, playedAt: status === 'PLAYED' ? playedAt : r.playedAt }
+          : r
+      )
+    );
+  };
+
+  const djTogglePauseSlot = (slotId: string) => {
+    setDjSlots((prev) => prev.map((s) => (s.id === slotId ? { ...s, isPaused: !s.isPaused } : s)));
+  };
+
+  const addAnnouncement = (eventId: string, category: EventAnnouncement['category'], message: string) => {
+    if (!message.trim()) return;
+    const item: EventAnnouncement = {
+      id: `ann-${Date.now()}`,
+      eventId,
+      authorId: currentUser?.id || 'ent-org-1',
+      authorName: currentUser?.name || 'Organisateur',
+      authorRoleLabel: 'Organisateur',
+      category,
+      message: message.trim(),
+      createdAt: new Date().toISOString(),
+      reactionsCount: 1,
+      reactedUserIds: currentUser ? [currentUser.id] : []
+    };
+    setAnnouncements((prev) => [item, ...prev]);
+  };
+
+  const reactAnnouncement = (announcementId: string) => {
+    const uid = currentUser?.id || 'anon';
+    setAnnouncements((prev) =>
+      prev.map((a) => {
+        if (a.id !== announcementId) return a;
+        const already = a.reactedUserIds.includes(uid);
+        return {
+          ...a,
+          reactionsCount: Math.max(0, a.reactionsCount + (already ? -1 : 1)),
+          reactedUserIds: already ? a.reactedUserIds.filter((x) => x !== uid) : [...a.reactedUserIds, uid]
+        };
+      })
+    );
+  };
+
+  const removeAnnouncement = (announcementId: string) => {
+    setAnnouncements((prev) => prev.filter((a) => a.id !== announcementId));
+  };
+
+  const reportContent = (
+    targetType: ModerationReport['targetType'],
+    targetId: string,
+    reason: string,
+    eventId?: string
+  ) => {
+    const rep: ModerationReport = {
+      id: `rep-${Date.now()}`,
+      targetType,
+      targetId,
+      eventId,
+      reason,
+      reporterUserId: currentUser?.id || 'anon',
+      createdAt: new Date().toISOString(),
+      status: 'OPEN'
+    };
+    setReports((prev) => [rep, ...prev]);
+  };
+
+  const blockUser = (userId: string) => {
+    if (!currentUser || userId === currentUser.id) return;
+    if (currentUser.blockedUserIds.includes(userId)) return;
+    setCurrentUser({
+      ...currentUser,
+      blockedUserIds: [...currentUser.blockedUserIds, userId]
     });
   };
 
-  // Récupérer les items du stand actif
-  const getStandMenuItems = (standId: string) => {
-    return menuItems.filter(m => m.standId === standId);
-  };
-
-  // Encaissement en Caisse Marchande POS (Sunmi V2S / Mobile Vendeur)
-  const processPOSSale = async (
-    standId: string, 
-    cartItems: { product: MenuItem; quantity: number }[],
-    paymentMethod: 'WALLET_QR_DYNAMIC' | 'WALLET_RFID' | 'MPESA_C2B',
-    walletId?: string
-  ): Promise<{ success: boolean; error?: string; transaction?: CashlessTransaction }> => {
-    const stand = stands.find(s => s.id === standId);
-    if (!stand) return { success: false, error: "Stand introuvable" };
-
-    const totalAmount = cartItems.reduce((acc, item) => acc + (item.product.priceUSD * item.quantity), 0);
-    if (totalAmount <= 0) return { success: false, error: "Panier vide" };
-
-    // Vérifier les stocks
-    for (const item of cartItems) {
-      const current = menuItems.find(m => m.id === item.product.id);
-      if (!current || current.currentStock < item.quantity) {
-        return { success: false, error: `Stock insuffisant pour : ${item.product.name}` };
-      }
+  const createOrganizerEvent = async (params: {
+    activityType?: EventActivityType;
+    title: string;
+    dateLabel: string;
+    commune: RadarEvent['commune'];
+    venueName: string;
+    genres: RadarEvent['genres'];
+    description: string;
+    imageUrl: string;
+    djRequestsEnabled: boolean;
+    djName: string;
+    slotLabel: string;
+    tiers: Omit<TicketTier, 'id' | 'remaining'>[];
+  }): Promise<RadarEvent> => {
+    if (!currentUser || events.filter((event) => event.ownerUserId === currentUser.id).length >= 3) {
+      throw new Error('Chaque compte organisateur peut publier au maximum trois événements.');
     }
-
-    // Si paiement par wallet, vérifier le solde
-    if (paymentMethod === 'WALLET_QR_DYNAMIC' || paymentMethod === 'WALLET_RFID') {
-      if (wallet.balanceUSD < totalAmount) {
-        return { success: false, error: `Solde insuffisant ($${wallet.balanceUSD.toFixed(2)} disponible, requis $${totalAmount.toFixed(2)}). Veuillez recharger votre VUKA Wallet.` };
-      }
-      // Déduire du wallet
-      setWallet(prev => ({
-        ...prev,
-        balanceUSD: prev.balanceUSD - totalAmount
-      }));
-    }
-
-    // Calcul du split solidaire automatique (CDC CFW6 Section 4) :
-    // 10% Fondation Congolicious / 90% Net Standier
-    const commissionAmountUSD = Number((totalAmount * 0.10).toFixed(2));
-    const merchantNetUSD = Number((totalAmount - commissionAmountUSD).toFixed(2));
-
-    // Décrémenter les stocks
-    setMenuItems(prev => prev.map(m => {
-      const inCart = cartItems.find(c => c.product.id === m.id);
-      if (inCart) {
-        return {
-          ...m,
-          currentStock: Math.max(0, m.currentStock - inCart.quantity),
-          isAvailable: m.currentStock - inCart.quantity > 0
-        };
-      }
-      return m;
+    const eventId = `evt-${Date.now()}`;
+    const fullTiers: TicketTier[] = params.tiers.map((t, i) => ({
+      ...t,
+      id: `tier-${eventId}-${i}`,
+      remaining: t.quota
     }));
+    const minCDF = Math.min(...fullTiers.map((t) => t.priceCDF));
+    const minUSD = Math.min(...fullTiers.map((t) => t.priceUSD));
 
-    // Mettre à jour les ventes du stand
-    setStands(prev => prev.map(s => {
-      if (s.id === standId) {
-        return {
-          ...s,
-          totalSalesUSD: Number((s.totalSalesUSD + totalAmount).toFixed(2)),
-          transactionsCount: s.transactionsCount + 1
-        };
-      }
-      return s;
-    }));
-
-    // Créer la transaction
-    const newTx: CashlessTransaction = {
-      id: `TXN-POS-${Date.now().toString().slice(-6)}`,
-      timestamp: new Date().toISOString(),
-      type: 'PAYMENT',
-      amountUSD: totalAmount,
-      festivalierId: walletId || wallet.id,
-      festivalierPhone: wallet.phone,
-      standId,
-      standName: stand.name,
-      items: cartItems.map(c => ({
-        productId: c.product.id,
-        productName: c.product.name,
-        quantity: c.quantity,
-        priceUSD: c.product.priceUSD
-      })),
-      paymentMethod,
-      commissionAmountUSD,
-      merchantNetUSD,
-      offlineGenerated: isOffline,
-      isSynced: !isOffline,
-      notes: isOffline ? 'Encaissé en mode Offline local' : 'Encaissé en direct'
+    const localCreated: RadarEvent = {
+      id: eventId,
+      activityType: params.activityType || 'Événement',
+      title: params.title.trim().toUpperCase(),
+      dateLabel: params.dateLabel.trim().toUpperCase(),
+      dateBucket: 'WEEKEND',
+      commune: params.commune,
+      venueId: 'ent-venue-1',
+      venueName: params.venueName.trim(),
+      organizerId: 'ent-org-1',
+      organizerName: currentUser?.name || 'Organisateur RADAR FEVER',
+      genres: params.genres.length > 0 ? params.genres : ['Afro House'],
+      djIds: ['ent-dj-1'],
+      imageUrl: params.imageUrl.trim() || INITIAL_EVENTS[0].imageUrl,
+      description: params.description.trim() || 'Événement publié sur RADAR FEVER.',
+      sectionTag: 'NEW',
+      friendsGoingCount: 0,
+      friendsGoingNames: [],
+      priceFromCDF: minCDF,
+      priceFromUSD: minUSD,
+      tiers: fullTiers,
+      djRequestsEnabled: params.djRequestsEnabled,
+      isLiveNow: params.djRequestsEnabled,
+      refundPolicy: DEFAULT_REFUND_POLICY,
+      ownerUserId: currentUser?.id,
+      isActive: true,
+      ticketsSold: 0,
+      entriesScanned: 0
     };
 
-    if (isOffline) {
-      setOfflineQueue(prev => [newTx, ...prev]);
-    }
-
-    setTransactions(prev => [newTx, ...prev]);
-    return { success: true, transaction: newTx };
-  };
-
-  // Demande de réassort de stock (soumise à approbation Super Admin)
-  const requestStockReorder = (
-    standId: string, 
-    productId: string, 
-    requestedQuantity: number, 
-    reason: string
-  ) => {
-    const stand = stands.find(s => s.id === standId);
-    const product = menuItems.find(m => m.id === productId);
-    if (!stand || !product) return;
-
-    const newRequest: StockRequest = {
-      id: `REQ-${Math.floor(100 + Math.random() * 900)}`,
-      standId,
-      standName: stand.name,
-      productId,
-      productName: product.name,
-      requestedQuantity,
-      reason,
-      requestedAt: new Date().toISOString(),
-      status: 'PENDING'
-    };
-
-    setStockRequests(prev => [newRequest, ...prev]);
-  };
-
-  // Validation administrative de réassort
-  const approveStockRequest = (requestId: string) => {
-    const req = stockRequests.find(r => r.id === requestId);
-    if (!req) return;
-
-    // Augmenter le stock du produit
-    setMenuItems(prev => prev.map(m => {
-      if (m.id === req.productId) {
-        return {
-          ...m,
-          currentStock: m.currentStock + req.requestedQuantity,
-          initialStock: m.initialStock + req.requestedQuantity,
-          isAvailable: true
-        };
-      }
-      return m;
-    }));
-
-    // Marquer la requête comme approuvée
-    setStockRequests(prev => prev.map(r => {
-      if (r.id === requestId) {
-        return {
-          ...r,
-          status: 'APPROVED',
-          processedAt: new Date().toISOString(),
-          processedByAdmin: 'Direction CFW6 / Fondation'
-        };
-      }
-      return r;
-    }));
-  };
-
-  // Rejet administratif de réassort
-  const rejectStockRequest = (requestId: string, reason?: string) => {
-    setStockRequests(prev => prev.map(r => {
-      if (r.id === requestId) {
-        return {
-          ...r,
-          status: 'REJECTED',
-          processedAt: new Date().toISOString(),
-          processedByAdmin: 'Direction CFW6 / Fondation',
-          rejectionReason: reason || 'Capacité de stock central atteinte ou quota dépassé'
-        };
-      }
-      return r;
-    }));
-  };
-
-  // Contrôle d'accès aux portes
-  const scanAccessTicket = (ticketCode: string, rfidTagId?: string): {
-    success: boolean;
-    status: 'VALID' | 'ALREADY_USED' | 'INVALID';
-    ticket?: PurchasedTicket;
-    message: string;
-  } => {
-    const ticket = purchasedTickets.find(t => 
-      t.ticketId === ticketCode || 
-      t.qrCodeToken === ticketCode ||
-      (t.rfidTagId && t.rfidTagId === ticketCode)
-    );
-
-    if (!ticket) {
-      return {
-        success: false,
-        status: 'INVALID',
-        message: 'Billet non reconnu dans la base centrale VUKA.'
+    let created = localCreated;
+    let remoteDjSlot: Partial<DjSlot> | undefined;
+    try {
+      const response = await apiRequest<{ event: Partial<RadarEvent>; djSlot?: Partial<DjSlot> }>('/radar/events', {
+        method: 'POST',
+        body: JSON.stringify({
+          activityType: params.activityType || 'Événement',
+          title: params.title,
+          dateLabel: params.dateLabel,
+          commune: params.commune,
+          venueName: params.venueName,
+          genres: params.genres,
+          imageUrl: params.imageUrl,
+          description: params.description,
+          djRequestsEnabled: params.djRequestsEnabled,
+          djName: params.djName,
+          slotLabel: params.slotLabel,
+          tiers: params.tiers
+        })
+      });
+      created = {
+        ...localCreated,
+        ...response.event,
+        dateBucket: response.event.dateBucket || localCreated.dateBucket,
+        venueId: response.event.venueId || localCreated.venueId,
+        djIds: response.event.djIds || localCreated.djIds,
+        imageUrl: response.event.imageUrl || localCreated.imageUrl,
+        description: response.event.description || localCreated.description,
+        sectionTag: response.event.sectionTag || localCreated.sectionTag,
+        friendsGoingNames: response.event.friendsGoingNames || [],
+        tiers: response.event.tiers?.map((tier, index) => ({ ...localCreated.tiers[index], ...tier })) || localCreated.tiers
       };
+      remoteDjSlot = response.djSlot;
+    } catch (error) {
+      if (!canUseLocalPreviewFallback(error)) throw error;
     }
 
-    if (ticket.status === 'SCANNED_ENTERED') {
-      return {
-        success: false,
-        status: 'ALREADY_USED',
-        ticket,
-        message: `ALERTE FRAUDE : Ce billet a déjà été scanné à ${ticket.scannedAt ? new Date(ticket.scannedAt).toLocaleTimeString() : 'une entrée précédente'}.`
+    setEvents((prev) => [created, ...prev.filter((event) => event.id !== created.id)]);
+    if (params.djRequestsEnabled) {
+      const slot: DjSlot = {
+        id: remoteDjSlot?.id || `slot-${Date.now()}`,
+        eventId: remoteDjSlot?.eventId || created.id,
+        djId: remoteDjSlot?.djId || created.djIds[0] || 'ent-dj-1',
+        djUserId: remoteDjSlot?.djUserId,
+        djName: remoteDjSlot?.djName || params.djName.trim() || 'DJ Résident',
+        slotLabel: remoteDjSlot?.slotLabel || params.slotLabel.trim().toUpperCase() || 'CRÉNEAU 23:00 — 01:00',
+        isLive: remoteDjSlot?.isLive ?? true,
+        isPaused: remoteDjSlot?.isPaused ?? false
       };
+      setDjSlots((prev) => [slot, ...prev.filter((item) => item.id !== slot.id)]);
     }
-
-    // Valider l'entrée et lier le bracelet RFID si fourni
-    const updatedTicket: PurchasedTicket = {
-      ...ticket,
-      status: 'SCANNED_ENTERED',
-      scannedAt: new Date().toISOString(),
-      rfidTagId: rfidTagId || ticket.rfidTagId || `RFID-DESFIRE-${Math.floor(1000 + Math.random() * 9000)}`
-    };
-
-    setPurchasedTickets(prev => prev.map(t => t.ticketId === ticket.ticketId ? updatedTicket : t));
-
-    return {
-      success: true,
-      status: 'VALID',
-      ticket: updatedTicket,
-      message: `Entrée autorisée : ${updatedTicket.ticketName} (${updatedTicket.buyerName})`
-    };
+    return created;
   };
 
-  // Jauge en direct
-  const totalAttendeesEntered = purchasedTickets.filter(t => t.status === 'SCANNED_ENTERED').length;
-
-  // Calculs trésorerie maître
-  const masterTreasuryUSD = transactions
-    .filter(t => t.type === 'TOPUP')
-    .reduce((sum, t) => sum + t.amountUSD, 0);
-
-  const totalFoundationCommissionUSD = transactions
-    .filter(t => t.type === 'PAYMENT' && t.commissionAmountUSD > 0)
-    .reduce((sum, t) => sum + t.commissionAmountUSD, 0);
-
-  const totalMerchantNetUSD = transactions
-    .filter(t => t.type === 'PAYMENT' && t.merchantNetUSD > 0)
-    .reduce((sum, t) => sum + t.merchantNetUSD, 0);
-
-  // Clôture journalière et Payouts groupés (CDC CFW6 Section 4)
-  const executeDailyClosingAndPayout = (): DailyClosingReport => {
-    const report: DailyClosingReport = {
-      dayNumber: 1,
-      date: new Date().toLocaleDateString('fr-FR'),
-      totalGrossUSD: totalFoundationCommissionUSD + totalMerchantNetUSD,
-      totalCommissionUSD: totalFoundationCommissionUSD,
-      totalPayoutDueUSD: totalMerchantNetUSD,
-      totalTransactions: transactions.length,
-      standBreakdown: stands.map(s => {
-        const gross = s.totalSalesUSD;
-        const comm = Number((gross * 0.10).toFixed(2));
-        const net = Number((gross - comm).toFixed(2));
-        return {
-          standId: s.id,
-          standName: s.name,
-          grossSalesUSD: gross,
-          commissionUSD: comm,
-          netPayoutUSD: net,
-          phoneMpesa: s.ownerPhoneMpesa,
-          payoutStatus: 'EXECUTED',
-          mpesaTransactionId: `MP-B2C-${Math.floor(100000 + Math.random() * 900000)}`
-        };
-      }),
-      isClosed: true,
-      closedAt: new Date().toISOString()
+  const addOrganizerDj = (eventId: string, name: string, slotLabel: string, djUserId?: string) => {
+    if (!currentUser || !events.some((event) => event.id === eventId && event.ownerUserId === currentUser.id)) return;
+    const cleanName = name.trim();
+    if (!cleanName) return;
+    let djEntity = entities.find((entity) => entity.type === 'ARTIST_DJ' && entity.name.trim().toLowerCase() === cleanName.toLowerCase());
+    if (!djEntity) {
+      djEntity = {
+        id: `ent-dj-${Date.now()}`,
+        type: 'ARTIST_DJ',
+        ownerUserId: djUserId,
+        name: cleanName,
+        subtitle: 'Artiste RADAR FEVER',
+        genres: [],
+        bio: '',
+        followersCount: 0,
+        verified: false
+      };
+      setEntities((prev) => [djEntity!, ...prev]);
+    }
+    const slot: DjSlot = {
+      id: `slot-${Date.now()}`,
+      eventId,
+      djId: djEntity.id,
+      djUserId,
+      djName: cleanName,
+      slotLabel: slotLabel.trim().toUpperCase(),
+      isLive: true,
+      isPaused: false
     };
-
-    setDailyClosingReports(prev => [report, ...prev]);
-    return report;
+    setDjSlots((prev) => [slot, ...prev]);
+    setEvents((prev) => prev.map((event) => event.id === eventId && !event.djIds.includes(djEntity!.id)
+      ? { ...event, djIds: [...event.djIds, djEntity!.id] }
+      : event));
   };
 
-  // Synchronisation des transactions hors-ligne (Starlink simulation)
-  const syncOfflineQueue = async (): Promise<number> => {
-    if (offlineQueue.length === 0) return 0;
-    
-    // Simuler latence de liaison Starlink
-    await new Promise(r => setTimeout(r, 1200));
-    
-    const count = offlineQueue.length;
-    setTransactions(prev => prev.map(t => ({ ...t, isSynced: true })));
-    setOfflineQueue([]);
-    return count;
+  const toggleEventActive = (eventId: string) => {
+    setEvents((prev) => prev.map((e) => (e.id === eventId ? { ...e, isActive: !e.isActive } : e)));
+  };
+
+  const deleteOrganizerEvent = (eventId: string) => {
+    setEvents((prev) => prev.filter((e) => e.id !== eventId));
   };
 
   return (
-    <AppContext.Provider value={{
-      appViewMode,
-      setAppViewMode,
-      activeBackofficeModule,
-      setActiveBackofficeModule,
-      activeClientTab,
-      setActiveClientTab,
-      currentUser,
-      setCurrentUser,
-      isAuthModalOpen,
-      setIsAuthModalOpen,
-      authModalMode,
-      setAuthModalMode,
-      isOrganizerAuthMode,
-      setIsOrganizerAuthMode,
-      openOrganizerLogin,
-      registerUser,
-      loginUser,
-      logoutUser,
-      currentRole,
-      setCurrentRole,
-      tickets,
-      purchasedTickets,
-      buyTicket,
-      buyTickets,
-      linkRFIDToTicket,
-      updateUserProfile,
-      payWithWalletForProduct,
-      myMerchantStandId,
-      setMyMerchantStandId,
-      isMerchantActive,
-      setIsMerchantActive,
-      merchantLinkedEventId,
-      setMerchantLinkedEventId,
-      addMerchantProduct,
-      updateMerchantProduct,
-      deleteMerchantProduct,
-      updateStandCommissionRate,
-      addStandToOrganizerEvent,
-      removeStandFromOrganizerEvent,
-      publishedEvents,
-      addOrganizerEvent,
-      isPublishModalOpen,
-      setIsPublishModalOpen,
-      publishPreselectedType,
-      openPublishModal,
-      selectedActivityTypeFilter,
-      setSelectedActivityTypeFilter,
-      selectedRegionFilter,
-      setSelectedRegionFilter,
-      isUserDashboardOpen,
-      setIsUserDashboardOpen,
-      userDashboardInitialTab,
-      openUserDashboard,
-      standApplications,
-      submitStandApplication,
-      isTicketVerificationOpen,
-      setIsTicketVerificationOpen,
-      verifyTicketByCode,
-      likedEventIds,
-      toggleLikeEvent,
-      followedOrganizers,
-      toggleFollowOrganizer,
-      wallet,
-      topUpWallet,
-      refundWalletBalance,
-      linkRFIDToWallet,
-      stands,
-      activeStandId,
-      setActiveStandId,
-      menuItems,
-      getStandMenuItems,
-      processPOSSale,
-      stockRequests,
-      requestStockReorder,
-      approveStockRequest,
-      rejectStockRequest,
-      scanAccessTicket,
-      totalAttendeesEntered,
-      transactions,
-      masterTreasuryUSD,
-      totalFoundationCommissionUSD,
-      totalMerchantNetUSD,
-      dailyClosingReports,
-      executeDailyClosingAndPayout,
-      isOffline,
-      setIsOffline,
-      offlineQueueCount: offlineQueue.length,
-      syncOfflineQueue
-    }}>
+    <AppContext.Provider
+      value={{
+        activeTab,
+        setActiveTab,
+        selectedEventForDetail,
+        setSelectedEventForDetail,
+        selectedEventForCheckout,
+        setSelectedEventForCheckout,
+        selectedEntityProfile,
+        setSelectedEntityProfile,
+        currentUser,
+        isAuthModalOpen,
+        setIsAuthModalOpen,
+        closeAuthModal,
+        authModalMode,
+        setAuthModalMode,
+        loginUser,
+        registerUser,
+        logoutUser,
+        updateUserProfile,
+        toggleUserRole,
+        openPublishFlow,
+        events,
+        searchQuery,
+        setSearchQuery,
+        communeFilter,
+        setCommuneFilter,
+        genreFilter,
+        setGenreFilter,
+        dateFilter,
+        setDateFilter,
+        activityTypeFilter,
+        setActivityTypeFilter,
+        entities,
+        followedEntityIds,
+        toggleFollowEntity,
+        likedEventIds,
+        toggleLikeEvent,
+        announcements,
+        addAnnouncement,
+        reactAnnouncement,
+        removeAnnouncement,
+        reports,
+        reportContent,
+        blockUser,
+        tickets,
+        buyTickets,
+        transferTicket,
+        scanGateTicket,
+        verifyTicketByCode,
+        hasScannedTicketForEvent,
+        djSlots,
+        songRequests,
+        submitOrVoteSongRequest,
+        voteSongRequest,
+        djSetRequestStatus,
+        djTogglePauseSlot,
+        getUserActiveRequestsCountInSlot,
+        isPublishModalOpen,
+        setIsPublishModalOpen,
+        createOrganizerEvent,
+        addOrganizerDj,
+        toggleEventActive,
+        deleteOrganizerEvent
+      }}
+    >
       {children}
     </AppContext.Provider>
   );
 };
 
-export const useApp = () => {
-  const context = useContext(AppContext);
-  if (!context) throw new Error("useApp must be used within an AppProvider");
-  return context;
+export const useApp = (): AppContextType => {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp doit être utilisé dans un AppProvider');
+  return ctx;
 };

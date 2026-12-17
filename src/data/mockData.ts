@@ -1,563 +1,488 @@
-import { TicketDefinition, Stand, MenuItem, FestivalierWallet, PurchasedTicket, CashlessTransaction } from '../types';
+import {
+  RadarEvent,
+  FollowableEntity,
+  DjSlot,
+  SongRequest,
+  EventAnnouncement,
+  RadarTicket,
+  UserAccount
+} from '../types';
 
-// Définitions des Pass Billetterie officielles selon Cahier des Charges v2 (Section 2.2)
-export const MOCK_TICKETS: TicketDefinition[] = [
-  {
-    id: 'pass-6-days',
-    name: 'Pass 6 Jours Intégral',
-    category: '6_DAYS_PREMIUM',
-    priceUSD: 25,
-    description: 'Accès illimité aux 6 jours du festival avec Bracelet en Tissu Premium Noir.',
-    color: '#1E293B', // Tissu Noir Premium
-    allottedQuantity: 2500,
-    remainingQuantity: 1840,
-    features: [
-      'Accès tous les jours (J1 à J6)',
-      'Bracelet RFID Tissu Noir Collector',
-      'Coupe-file entrées express',
-      'Recharge wallet prioritaire'
-    ],
-    isPopular: true
-  },
-  {
-    id: 'pass-j1',
-    name: 'Pass Jour 1 — Grand Opening',
-    category: 'DAY_PASS',
-    priceUSD: 10,
-    description: 'Cérémonie d’ouverture officielle, dégustations exclusives et show inaugural.',
-    dayNumber: 1,
-    dayLabel: 'Vendredi 10 Octobre',
-    color: '#EAB300', // Jaune
-    allottedQuantity: 2000,
-    remainingQuantity: 1420,
-    features: ['Accès Jour 1 de 12h à 01h', 'Bracelet RFID Jaune', 'Accès aux 23 stands gastronomiques']
-  },
-  {
-    id: 'pass-j2',
-    name: 'Pass Jour 2 — Soirée Acoustique & Jazz',
-    category: 'DAY_PASS',
-    priceUSD: 10,
-    description: 'Ambiance lounge gastronomique, grillades kinois et performances acoustiques.',
-    dayNumber: 2,
-    dayLabel: 'Samedi 11 Octobre',
-    color: '#3B82F6', // Bleu
-    allottedQuantity: 1500,
-    remainingQuantity: 890,
-    features: ['Accès Jour 2 de 12h à 01h', 'Bracelet RFID Bleu', 'Accès scène lounge']
-  },
-  {
-    id: 'pass-j3',
-    name: 'Pass Jour 3 — Saveurs du Fleuve Congo',
-    category: 'DAY_PASS',
-    priceUSD: 12,
-    description: 'Focus sur les poissons braisés, maboke du fleuve et concours culinaire.',
-    dayNumber: 3,
-    dayLabel: 'Dimanche 12 Octobre',
-    color: '#10B981', // Vert
-    allottedQuantity: 2500,
-    remainingQuantity: 1950,
-    features: ['Accès Jour 3 de 11h à 00h', 'Bracelet RFID Vert', 'Dégustations gratuites du jury']
-  },
-  {
-    id: 'pass-j4',
-    name: 'Pass Jour 4 — Afrobeat Street Food',
-    category: 'DAY_PASS',
-    priceUSD: 12,
-    description: 'Grillades épicées, street-food internationale et DJ sets survoltés.',
-    dayNumber: 4,
-    dayLabel: 'Lundi 13 Octobre',
-    color: '#EF4444', // Rouge
-    allottedQuantity: 4000,
-    remainingQuantity: 2600,
-    features: ['Accès Jour 4 de 14h à 02h', 'Bracelet RFID Rouge', 'Accès dancefloor scène centrale']
-  },
-  {
-    id: 'pass-j5',
-    name: 'Pass Jour 5 — Grand Samedi Culinaire',
-    category: 'DAY_PASS',
-    priceUSD: 15,
-    description: 'Le pic festif du weekend : chefs étoilés, mixologie et concerts géants.',
-    dayNumber: 5,
-    dayLabel: 'Mardi 14 Octobre',
-    color: '#F97316', // Orange
-    allottedQuantity: 5500,
-    remainingQuantity: 3100,
-    features: ['Accès Jour 5 de 11h à 03h', 'Bracelet RFID Orange', 'Concerts en plein air']
-  },
-  {
-    id: 'pass-j6',
-    name: 'Pass Jour 6 — Méga Clôture & Gala',
-    category: 'DAY_PASS',
-    priceUSD: 15,
-    description: 'Grande fête finale de remise des prix culinaires et feux d’artifice.',
-    dayNumber: 6,
-    dayLabel: 'Mercredi 15 Octobre',
-    color: '#8B5CF6', // Violet
-    allottedQuantity: 7000,
-    remainingQuantity: 4200,
-    features: ['Accès Jour 6 de 11h à 04h', 'Bracelet RFID Violet', 'Show pyrotechnique & Concert']
-  }
-];
+export const DEFAULT_REFUND_POLICY =
+  "Remboursement uniquement en cas d'annulation ou de report de l'événement.";
 
-// Les 23 Stands du Congo Food Week 6 (selon CDC Technique Sunmi V2S)
-export const MOCK_STANDS: Stand[] = [
-  {
-    id: 'stand-1',
-    number: 1,
-    name: 'Chez Ntemba Grill & Braises',
-    category: 'Grillades & Poissons',
-    ownerName: 'Maitre Jean-Paul Ntemba',
-    ownerPhoneMpesa: '+243812345601',
-    locationZone: 'Allée Gourmande — Stand 01',
-    totalSalesUSD: 1420.00,
-    transactionsCount: 88,
-    isOnline: true
-  },
-  {
-    id: 'stand-2',
-    number: 2,
-    name: 'Poulet Mayo King Kinshasa',
-    category: 'Street Food Urbaine',
-    ownerName: 'Christian Makiese',
-    ownerPhoneMpesa: '+243812345602',
-    locationZone: 'Village Central — Stand 02',
-    totalSalesUSD: 1980.50,
-    transactionsCount: 142,
-    isOnline: true
-  },
-  {
-    id: 'stand-3',
-    number: 3,
-    name: 'Saveurs du Kivu & Maboke',
-    category: 'Tradition Congolaise',
-    ownerName: 'Espérance Kavira',
-    ownerPhoneMpesa: '+243812345603',
-    locationZone: 'Allée Gourmande — Stand 03',
-    totalSalesUSD: 1150.00,
-    transactionsCount: 65,
-    isOnline: true
-  },
-  {
-    id: 'stand-4',
-    number: 4,
-    name: 'Barbaque 243 & Kamundele',
-    category: 'Brochettes & BBQ',
-    ownerName: 'Patrick Tshilombo',
-    ownerPhoneMpesa: '+243812345604',
-    locationZone: 'Village Central — Stand 04',
-    totalSalesUSD: 1640.00,
-    transactionsCount: 110,
-    isOnline: true
-  },
-  {
-    id: 'stand-5',
-    number: 5,
-    name: 'Cocktails Tropicaux & Jus de Bissap',
-    category: 'Bar & Boissons Fraîches',
-    ownerName: 'Sarah Mpoyi',
-    ownerPhoneMpesa: '+243812345605',
-    locationZone: 'Espace Rafraîchissement — Stand 05',
-    totalSalesUSD: 2310.00,
-    transactionsCount: 220,
-    isOnline: true
-  },
-  {
-    id: 'stand-6',
-    number: 6,
-    name: 'Malewa Chic & Fufu Royal',
-    category: 'Cuisine du Terroir',
-    ownerName: 'Mama Yvonne Bolenge',
-    ownerPhoneMpesa: '+243812345606',
-    locationZone: 'Allée Gourmande — Stand 06',
-    totalSalesUSD: 980.00,
-    transactionsCount: 54,
-    isOnline: true
-  },
-  {
-    id: 'stand-7',
-    number: 7,
-    name: 'Bière du Fleuve & Brasserie Kinois',
-    category: 'Bières & Boissons',
-    ownerName: 'Didier Kazadi',
-    ownerPhoneMpesa: '+243812345607',
-    locationZone: 'Espace Rafraîchissement — Stand 07',
-    totalSalesUSD: 3120.00,
-    transactionsCount: 310,
-    isOnline: true
-  },
-  {
-    id: 'stand-8',
-    number: 8,
-    name: 'Kalamú Burger & Frites Alloco',
-    category: 'Fast-Food Fusion',
-    ownerName: 'Cedric Ilunga',
-    ownerPhoneMpesa: '+243812345608',
-    locationZone: 'Village Central — Stand 08',
-    totalSalesUSD: 1240.00,
-    transactionsCount: 95,
-    isOnline: true
-  },
-  {
-    id: 'stand-9',
-    number: 9,
-    name: 'La Pâtisserie de Gombe',
-    category: 'Desserts & Glaces',
-    ownerName: 'Nathalie Vangu',
-    ownerPhoneMpesa: '+243812345609',
-    locationZone: 'Pavillon Sucré — Stand 09',
-    totalSalesUSD: 780.00,
-    transactionsCount: 72,
-    isOnline: true
-  },
-  {
-    id: 'stand-10',
-    number: 10,
-    name: 'Nganda VIP & Vins Sélectionnés',
-    category: 'Cave & Lounge',
-    ownerName: 'Hervé Bopili',
-    ownerPhoneMpesa: '+243812345610',
-    locationZone: 'Terrasse VIP — Stand 10',
-    totalSalesUSD: 4100.00,
-    transactionsCount: 85,
-    isOnline: true
-  },
-  {
-    id: 'stand-11',
-    number: 11,
-    name: 'Maboke du Fleuve & Chikwangue',
-    category: 'Spécialités Fluviales',
-    ownerName: 'Honoré Lokondo',
-    ownerPhoneMpesa: '+243812345611',
-    locationZone: 'Allée Gourmande — Stand 11',
-    totalSalesUSD: 850.00,
-    transactionsCount: 48,
-    isOnline: true
-  },
-  {
-    id: 'stand-12',
-    number: 12,
-    name: 'Congo Coffee & Chocolat de Virunga',
-    category: 'Café & Douceurs',
-    ownerName: 'Clarisse Mutombo',
-    ownerPhoneMpesa: '+243812345612',
-    locationZone: 'Pavillon Sucré — Stand 12',
-    totalSalesUSD: 620.00,
-    transactionsCount: 60,
-    isOnline: true
-  },
-  {
-    id: 'stand-13',
-    number: 13,
-    name: 'Shawarma & Falafel Kin-Beyrouth',
-    category: 'Street Food Libano-Congolaise',
-    ownerName: 'Tarek Haddad',
-    ownerPhoneMpesa: '+243812345613',
-    locationZone: 'Village Central — Stand 13',
-    totalSalesUSD: 1490.00,
-    transactionsCount: 115,
-    isOnline: true
-  },
-  {
-    id: 'stand-14',
-    number: 14,
-    name: 'Grillades du Bandundu',
-    category: 'Viandes Braisées',
-    ownerName: 'Felix Mavinga',
-    ownerPhoneMpesa: '+243812345614',
-    locationZone: 'Allée Gourmande — Stand 14',
-    totalSalesUSD: 1040.00,
-    transactionsCount: 68,
-    isOnline: true
-  },
-  {
-    id: 'stand-15',
-    number: 15,
-    name: 'Afro-Vegan Kinshasa',
-    category: 'Cuisine Végétale & Bio',
-    ownerName: 'Gloria Lumumba',
-    ownerPhoneMpesa: '+243812345615',
-    locationZone: 'Pavillon Bio — Stand 15',
-    totalSalesUSD: 720.00,
-    transactionsCount: 42,
-    isOnline: true
-  },
-  {
-    id: 'stand-16',
-    number: 16,
-    name: 'La Casa Tapas & Sangria Kinoise',
-    category: 'Fusion Hispanique',
-    ownerName: 'Marcello Costa',
-    ownerPhoneMpesa: '+243812345616',
-    locationZone: 'Terrasse VIP — Stand 16',
-    totalSalesUSD: 1880.00,
-    transactionsCount: 92,
-    isOnline: true
-  },
-  {
-    id: 'stand-17',
-    number: 17,
-    name: 'Délices de l’Équateur',
-    category: 'Poisson d’Eau Douce',
-    ownerName: 'Suzanne Bokungu',
-    ownerPhoneMpesa: '+243812345617',
-    locationZone: 'Allée Gourmande — Stand 17',
-    totalSalesUSD: 930.00,
-    transactionsCount: 51,
-    isOnline: true
-  },
-  {
-    id: 'stand-18',
-    number: 18,
-    name: 'Le Coin Crêpes & Waffles',
-    category: 'Desserts & Street Snack',
-    ownerName: 'Aline Zola',
-    ownerPhoneMpesa: '+243812345618',
-    locationZone: 'Pavillon Sucré — Stand 18',
-    totalSalesUSD: 810.00,
-    transactionsCount: 78,
-    isOnline: true
-  },
-  {
-    id: 'stand-19',
-    number: 19,
-    name: 'Pizza au Feu de Bois Kin',
-    category: 'Pizzas Artisanales',
-    ownerName: 'Gianni Masamba',
-    ownerPhoneMpesa: '+243812345619',
-    locationZone: 'Village Central — Stand 19',
-    totalSalesUSD: 1760.00,
-    transactionsCount: 105,
-    isOnline: true
-  },
-  {
-    id: 'stand-20',
-    number: 20,
-    name: 'Bar à Huîtres & Fruits de Mer Moanda',
-    category: 'Fruits de Mer de l’Atlantique',
-    ownerName: 'Capitaine Guy Malanda',
-    ownerPhoneMpesa: '+243812345620',
-    locationZone: 'Terrasse VIP — Stand 20',
-    totalSalesUSD: 2450.00,
-    transactionsCount: 62,
-    isOnline: true
-  },
-  {
-    id: 'stand-21',
-    number: 21,
-    name: 'Bissap & Tangawisi Bar Detox',
-    category: 'Boissons Naturelles',
-    ownerName: 'Bénédicte Kianza',
-    ownerPhoneMpesa: '+243812345621',
-    locationZone: 'Espace Rafraîchissement — Stand 21',
-    totalSalesUSD: 990.00,
-    transactionsCount: 135,
-    isOnline: true
-  },
-  {
-    id: 'stand-22',
-    number: 22,
-    name: 'Brochettes Suya & Épices Sahéliennes',
-    category: 'Grillades Épicées',
-    ownerName: 'Oumar Diallo',
-    ownerPhoneMpesa: '+243812345622',
-    locationZone: 'Allée Gourmande — Stand 22',
-    totalSalesUSD: 1320.00,
-    transactionsCount: 96,
-    isOnline: true
-  },
-  {
-    id: 'stand-23',
-    number: 23,
-    name: 'Glaces Tropicales & Sorbets Maracuja',
-    category: 'Glaces Artisanales',
-    ownerName: 'Priscille Lukusa',
-    ownerPhoneMpesa: '+243812345623',
-    locationZone: 'Pavillon Sucré — Stand 23',
-    totalSalesUSD: 870.00,
-    transactionsCount: 82,
-    isOnline: true
-  }
-];
-
-// Menus des stands avec gestion des stocks
-export const MOCK_MENU_ITEMS: MenuItem[] = [
-  // Stand 1: Chez Ntemba
-  {
-    id: 'prod-101',
-    standId: 'stand-1',
-    name: 'Capitaine Braisé Entier (1kg)',
-    description: 'Poisson capitaine frais du fleuve, sauce aux épices locales et chikwangue.',
-    category: 'FOOD',
-    priceUSD: 15.00,
-    currentStock: 24,
-    initialStock: 40,
-    isAvailable: true
-  },
-  {
-    id: 'prod-102',
-    standId: 'stand-1',
-    name: 'Portion Brochettes de Bœuf (3 pcs)',
-    description: 'Viande marinée façon kinois, piment vert et oignons grillés.',
-    category: 'FOOD',
-    priceUSD: 6.00,
-    currentStock: 45,
-    initialStock: 80,
-    isAvailable: true
-  },
-  {
-    id: 'prod-103',
-    standId: 'stand-1',
-    name: 'Frites de Banane Plantain (Alloco)',
-    description: 'Bananes plantains mûres frites croustillantes et fondantes.',
-    category: 'SNACK',
-    priceUSD: 3.50,
-    currentStock: 60,
-    initialStock: 100,
-    isAvailable: true
-  },
-  // Stand 2: Poulet Mayo King
-  {
-    id: 'prod-201',
-    standId: 'stand-2',
-    name: 'Le Grand Poulet Mayo Original',
-    description: 'Demi-poulet fumé puis sauté à la mayonnaise relevée, servi chaud.',
-    category: 'FOOD',
-    priceUSD: 10.00,
-    currentStock: 18,
-    initialStock: 70,
-    isAvailable: true
-  },
-  {
-    id: 'prod-202',
-    standId: 'stand-2',
-    name: 'Box Ailes de Poulet Croustillantes',
-    description: '6 ailes épicées avec sauce mayonnaise maison et frites de pomme de terre.',
-    category: 'FOOD',
-    priceUSD: 7.00,
-    currentStock: 32,
-    initialStock: 50,
-    isAvailable: true
-  },
-  // Stand 5: Cocktails Tropicaux
-  {
-    id: 'prod-501',
-    standId: 'stand-5',
-    name: 'Cocktail Signature VUKA Sunset',
-    description: 'Rhum local, maracuja, gingembre frais, jus de bissap et menthe écrasée.',
-    category: 'DRINK',
-    priceUSD: 6.50,
-    currentStock: 85,
-    initialStock: 150,
-    isAvailable: true
-  },
-  {
-    id: 'prod-502',
-    standId: 'stand-5',
-    name: 'Bissap Frais Gingembre (Grand Gobelet)',
-    description: 'Infusion fraîche de fleurs d’hibiscus, extrait de menthe et citronnelle.',
-    category: 'DRINK',
-    priceUSD: 3.00,
-    currentStock: 120,
-    initialStock: 200,
-    isAvailable: true
-  },
-  // Stand 7: Bières du Fleuve
-  {
-    id: 'prod-701',
-    standId: 'stand-7',
-    name: 'Bière Locale Pression (50cl)',
-    description: 'Servie glacée à la tireuse sous le chapiteau.',
-    category: 'DRINK',
-    priceUSD: 3.00,
-    currentStock: 180,
-    initialStock: 300,
-    isAvailable: true
-  },
-  {
-    id: 'prod-702',
-    standId: 'stand-7',
-    name: 'Eau Minérale Locale (1.5L)',
-    description: 'Eau de source naturelle fraîche.',
-    category: 'DRINK',
-    priceUSD: 1.50,
-    currentStock: 95,
-    initialStock: 150,
-    isAvailable: true
-  }
-];
-
-// Portefeuille par défaut pour le mode démo Festivalier
-export const INITIAL_FESTIVALIER_WALLET: FestivalierWallet = {
-  id: 'wallet-fest-001',
-  festivalierName: 'Moïse Mutombo',
-  phone: '+243815550199',
-  balanceUSD: 45.00, // Solde initial pour test
-  rfidTagId: 'RFID-DESFIRE-8842',
-  rfidColor: '#1E293B',
-  linkedTicketId: 'TCK-CFW6-7789',
-  createdAt: '2026-09-08T10:00:00Z',
-  lastTopUpDate: '2026-09-08T14:30:00Z'
+export const DEMO_USER: UserAccount = {
+  id: 'usr-kinois-1',
+  name: 'Monyanyo Mabwa',
+  pseudo: '@monyanyo.kin',
+  email: 'monyanyo@radarfever.cd',
+  phone: '+243 821 821 865',
+  countryCode: '+243',
+  preferredGenres: ['Afro House', 'Amapiano', 'Ndombolo'],
+  showPastEvents: true,
+  roles: ['FESTIVALIER', 'ORGANIZER', 'DJ'],
+  blockedUserIds: [],
+  createdAt: '2026-10-01T18:00:00.000Z'
 };
 
-// Billet acheté par défaut pour le festivalier de démo
-export const INITIAL_PURCHASED_TICKETS: PurchasedTicket[] = [
+export const INITIAL_ENTITIES: FollowableEntity[] = [
   {
-    ticketId: 'TCK-CFW6-7789',
-    ticketDefId: 'pass-6-days',
-    ticketName: 'Pass 6 Jours Intégral',
-    buyerName: 'Moïse Mutombo',
-    buyerPhone: '+243815550199',
-    buyerEmail: 'moise.mutombo@mokili.cd',
-    pricePaidUSD: 25.00,
-    purchaseDate: '2026-09-08T10:00:00Z',
-    qrCodeToken: 'VUKA-TICKET-CFW6-7789-SECURE-KEY',
-    rfidTagId: 'RFID-DESFIRE-8842',
-    status: 'VALID'
+    id: 'ent-org-1',
+    type: 'ORGANIZER',
+    name: 'Kinshasa After Dark Collective',
+    subtitle: 'Collectif & Nuits Électro · Gombe',
+    commune: 'Gombe',
+    genres: ['Afro House', 'Amapiano', 'Électro'],
+    bio: 'Producteurs de soirées afro-électroniques et rooftops à Kinshasa depuis 2023. Scénographie brute, line-ups locaux et internationaux.',
+    followersCount: 1840,
+    verified: true
+  },
+  {
+    id: 'ent-org-2',
+    type: 'ORGANIZER',
+    name: 'Fondation Congolicious',
+    subtitle: 'Festivals & Culture Urbaine · Kinshasa',
+    commune: 'Gombe',
+    genres: ['Ndombolo', 'Rumba', 'Afro Trap'],
+    bio: 'Organisateur de festivals majeurs à Kinshasa célébrant la musique, la culture urbaine et les talents congolais.',
+    followersCount: 4210,
+    verified: true
+  },
+  {
+    id: 'ent-dj-1',
+    type: 'ARTIST_DJ',
+    name: 'DJ Kongo Pulse',
+    subtitle: 'DJ Résident · Afro House / Amapiano',
+    commune: 'Gombe',
+    genres: ['Afro House', 'Amapiano'],
+    bio: 'Sets percussifs entre Afro House de Kinshasa, Deep House et Amapiano. Actif sur les créneaux nocturnes.',
+    followersCount: 950,
+    verified: true
+  },
+  {
+    id: 'ent-dj-2',
+    type: 'ARTIST_DJ',
+    name: 'Maman Beya',
+    subtitle: 'Selecta & DJ · Ndombolo / Rumba / Afro Trap',
+    commune: 'Bandalungwa',
+    genres: ['Ndombolo', 'Rumba', 'Afro Trap'],
+    bio: 'Transitions rapides entre classiques Ndombolo, Rumba et nouveaux sons urbains de Kin.',
+    followersCount: 1290,
+    verified: true
+  },
+  {
+    id: 'ent-venue-1',
+    type: 'VENUE',
+    name: 'La Terrasse du Fleuve',
+    subtitle: 'Lieu · Boulevard du 30 Juin, Gombe',
+    commune: 'Gombe',
+    genres: ['Afro House', 'Amapiano', 'Live / Acoustic'],
+    bio: 'Espace open-air face au fleuve Congo équipé d’un sound system club et billetterie QR rapide.',
+    followersCount: 2340,
+    verified: true
+  },
+  {
+    id: 'ent-fest-1',
+    type: 'FESTIVAL',
+    name: 'Congo Fever Festival',
+    subtitle: 'Festival 3 Jours · Athénée de la Gombe',
+    commune: 'Gombe',
+    genres: ['Afro House', 'Ndombolo', 'Hip-Hop'],
+    bio: 'Trois scènes, 18 artistes et DJs, billetterie officielle et demandes de sons en direct.',
+    followersCount: 5120,
+    verified: true
   }
 ];
 
-// Transactions initiales pour simuler l'historique
-export const INITIAL_TRANSACTIONS: CashlessTransaction[] = [
+export const INITIAL_EVENTS: RadarEvent[] = [
   {
-    id: 'TXN-901',
-    timestamp: '2026-09-08T10:00:00Z',
-    type: 'TOPUP',
-    amountUSD: 50.00,
-    festivalierId: 'wallet-fest-001',
-    festivalierPhone: '+243815550199',
-    paymentMethod: 'MPESA_C2B',
-    commissionAmountUSD: 0,
-    merchantNetUSD: 50.00,
-    isSynced: true,
-    notes: 'Recharge M-Pesa C2B réussie'
-  },
-  {
-    id: 'TXN-902',
-    timestamp: '2026-09-08T12:35:00Z',
-    type: 'PAYMENT',
-    amountUSD: 5.00,
-    festivalierId: 'wallet-fest-001',
-    festivalierPhone: '+243815550199',
-    standId: 'stand-5',
-    standName: 'Cocktails Tropicaux & Jus de Bissap',
-    items: [
+    id: 'evt-afro-house',
+    activityType: 'Concert',
+    title: 'AFRO HOUSE NIGHT',
+    dateLabel: 'SAM. 20 DÉC. · 22:00',
+    dateBucket: 'TODAY',
+    commune: 'Gombe',
+    venueId: 'ent-venue-1',
+    venueName: 'La Terrasse du Fleuve',
+    organizerId: 'ent-org-1',
+    organizerName: 'Kinshasa After Dark Collective',
+    genres: ['Afro House', 'Amapiano'],
+    djIds: ['ent-dj-1', 'ent-dj-2'],
+    imageUrl: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1000&q=80',
+    description: 'Billets disponibles jusqu’à 22:00. Présente ton QR à l’entrée, puis propose tes sons au DJ pendant la soirée.',
+    sectionTag: 'WEEKEND',
+    isAlmostSoldOut: true,
+    friendsGoingCount: 3,
+    friendsGoingNames: ['Joel K.', 'Sarah M.', 'Tresor B.'],
+    priceFromCDF: 15000,
+    priceFromUSD: 5,
+    djRequestsEnabled: true,
+    isLiveNow: true,
+    refundPolicy: DEFAULT_REFUND_POLICY,
+    ownerUserId: 'usr-kinois-1',
+    isActive: true,
+    ticketsSold: 382,
+    entriesScanned: 194,
+    tiers: [
       {
-        productId: 'prod-502',
-        productName: 'Bissap Frais Gingembre',
-        quantity: 1,
-        priceUSD: 3.00
+        id: 'tier-ah-early',
+        name: 'Early bird',
+        description: 'Entrée avant 23:00. Accès piste principale.',
+        priceCDF: 15000,
+        priceUSD: 5,
+        quota: 150,
+        remaining: 12,
+        endsAtLabel: 'Jusqu’à 22:00'
       },
       {
-        productId: 'prod-702',
-        productName: 'Eau Minérale Locale',
-        quantity: 1,
-        priceUSD: 2.00
+        id: 'tier-ah-std',
+        name: 'Standard',
+        description: 'Entrée toute la nuit. QR nominatif.',
+        priceCDF: 25000,
+        priceUSD: 9,
+        quota: 250,
+        remaining: 84,
+        endsAtLabel: 'Jusqu’à 02:00'
+      },
+      {
+        id: 'tier-ah-vip',
+        name: 'VIP',
+        description: 'Accès mezzanine cabine DJ & coupe-file.',
+        priceCDF: 80000,
+        priceUSD: 28,
+        quota: 60,
+        remaining: 15,
+        endsAtLabel: 'Quantité limitée'
       }
-    ],
-    paymentMethod: 'WALLET_QR_DYNAMIC',
-    commissionAmountUSD: 0.50, // 10%
-    merchantNetUSD: 4.50,      // 90%
-    isSynced: true,
-    notes: 'Paiement sans contact par QR Dynamique'
+    ]
+  },
+  {
+    id: 'evt-ndombolo-bandal',
+    activityType: 'Concert',
+    title: 'BANDAL BOUGE · LIVE & DJ SET',
+    dateLabel: 'VEN. 19 DÉC. · 20:30',
+    dateBucket: 'WEEKEND',
+    commune: 'Bandalungwa',
+    venueId: 'ent-venue-1',
+    venueName: 'Espace Inga Open Air',
+    organizerId: 'ent-org-2',
+    organizerName: 'Fondation Congolicious',
+    genres: ['Ndombolo', 'Rumba', 'Afro Trap'],
+    djIds: ['ent-dj-2'],
+    imageUrl: 'https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=1000&q=80',
+    description: 'Soirée 100% ambiance kinoise à Bandal. Live band à 21:00 puis DJ set avec demandes en direct.',
+    sectionTag: 'POPULAR',
+    isAlmostSoldOut: false,
+    friendsGoingCount: 5,
+    friendsGoingNames: ['Christelle L.', 'Patrick N.', 'Grace K.', 'Junior T.', 'Cedric M.'],
+    priceFromCDF: 10000,
+    priceFromUSD: 4,
+    djRequestsEnabled: true,
+    isLiveNow: true,
+    refundPolicy: DEFAULT_REFUND_POLICY,
+    isActive: true,
+    ticketsSold: 410,
+    entriesScanned: 120,
+    tiers: [
+      {
+        id: 'tier-bd-std',
+        name: 'Standard',
+        description: 'Accès fosse & piste Bandal.',
+        priceCDF: 10000,
+        priceUSD: 4,
+        quota: 500,
+        remaining: 140,
+        endsAtLabel: 'Jusqu’au 19 déc. 22:00'
+      },
+      {
+        id: 'tier-bd-vip',
+        name: 'VIP Carré Or',
+        description: 'Table haute proche scène.',
+        priceCDF: 45000,
+        priceUSD: 16,
+        quota: 80,
+        remaining: 22,
+        endsAtLabel: 'Jusqu’au 19 déc. 22:00'
+      }
+    ]
+  },
+  {
+    id: 'evt-kin-after-dark',
+    activityType: 'Événement',
+    title: 'KINSHASA AFTER DARK',
+    dateLabel: 'DIM. 21 DÉC. · 18:00',
+    dateBucket: 'WEEKEND',
+    commune: 'Ngaliema',
+    venueId: 'ent-venue-1',
+    venueName: 'Rooftop Mont-Fleury',
+    organizerId: 'ent-org-1',
+    organizerName: 'Kinshasa After Dark Collective',
+    genres: ['Électro', 'Afro House', 'Hip-Hop'],
+    djIds: ['ent-dj-1'],
+    imageUrl: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=1000&q=80',
+    description: 'Sunset session sur les hauteurs de Ngaliema. Vue panoramique, sonorités électroniques et line-up secret.',
+    sectionTag: 'NEW',
+    isAlmostSoldOut: true,
+    friendsGoingCount: 2,
+    friendsGoingNames: ['Doudou M.', 'Aline K.'],
+    priceFromCDF: 20000,
+    priceFromUSD: 7,
+    djRequestsEnabled: true,
+    isLiveNow: false,
+    refundPolicy: DEFAULT_REFUND_POLICY,
+    ownerUserId: 'usr-kinois-1',
+    isActive: true,
+    ticketsSold: 195,
+    entriesScanned: 0,
+    tiers: [
+      {
+        id: 'tier-kd-early',
+        name: 'Early bird',
+        description: 'Entrée sunset avant 19:30.',
+        priceCDF: 20000,
+        priceUSD: 7,
+        quota: 100,
+        remaining: 6,
+        endsAtLabel: 'Jusqu’à 19:30'
+      },
+      {
+        id: 'tier-kd-std',
+        name: 'Standard',
+        description: 'Entrée soirée complète.',
+        priceCDF: 35000,
+        priceUSD: 12,
+        quota: 150,
+        remaining: 48,
+        endsAtLabel: 'Jusqu’au 21 déc.'
+      }
+    ]
+  },
+  {
+    id: 'evt-congo-fever-fest',
+    activityType: 'Festival',
+    title: 'CONGO FEVER FESTIVAL · ÉDITION 6',
+    dateLabel: '26 — 28 DÉC. · 14:00',
+    dateBucket: 'THIS_WEEK',
+    commune: 'Gombe',
+    venueId: 'ent-fest-1',
+    venueName: 'Athénée de la Gombe',
+    organizerId: 'ent-org-2',
+    organizerName: 'Fondation Congolicious',
+    genres: ['Ndombolo', 'Afro House', 'Hip-Hop', 'Live / Acoustic'],
+    djIds: ['ent-dj-1', 'ent-dj-2'],
+    imageUrl: 'https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&w=1000&q=80',
+    description: '3 jours de concerts, DJ sets et culture urbaine au cœur de Gombe. Pass 3 jours ou billet jour unique.',
+    sectionTag: 'FESTIVAL',
+    isAlmostSoldOut: false,
+    friendsGoingCount: 8,
+    friendsGoingNames: ['Joel K.', 'Sarah M.', 'Tresor B.', 'Aline K.', 'Marc N.'],
+    priceFromCDF: 25000,
+    priceFromUSD: 9,
+    djRequestsEnabled: true,
+    isLiveNow: false,
+    refundPolicy: DEFAULT_REFUND_POLICY,
+    isActive: true,
+    ticketsSold: 1240,
+    entriesScanned: 0,
+    tiers: [
+      {
+        id: 'tier-fest-j1',
+        name: 'Pass Jour 1',
+        description: 'Accès complet journée d’ouverture.',
+        priceCDF: 25000,
+        priceUSD: 9,
+        quota: 800,
+        remaining: 290,
+        endsAtLabel: '26 déc. 23:00',
+        dayLabel: 'Jour 1 · Ven 26 déc.'
+      },
+      {
+        id: 'tier-fest-3j',
+        name: 'Pass 3 Jours Intégral',
+        description: 'Toutes les scènes pendant 3 jours.',
+        priceCDF: 65000,
+        priceUSD: 23,
+        quota: 1000,
+        remaining: 310,
+        endsAtLabel: 'Jusqu’au 26 déc.',
+        dayLabel: '3 Jours complets'
+      },
+      {
+        id: 'tier-fest-vip',
+        name: 'Pass VIP Backstage',
+        description: 'Zone artistes & lounge panoramique.',
+        priceCDF: 140000,
+        priceUSD: 49,
+        quota: 150,
+        remaining: 34,
+        endsAtLabel: 'Quantité limitée',
+        dayLabel: '3 Jours VIP'
+      }
+    ]
+  },
+  {
+    id: 'evt-kalamu-session',
+    activityType: 'Concert',
+    title: 'ACOUSTIC & RUMBA SOUS LES ÉTOILES',
+    dateLabel: 'JEU. 25 DÉC. · 19:00',
+    dateBucket: 'THIS_WEEK',
+    commune: 'Kalamu',
+    venueId: 'ent-venue-1',
+    venueName: 'Cour Matonge Culture',
+    organizerId: 'ent-org-2',
+    organizerName: 'Fondation Congolicious',
+    genres: ['Rumba', 'Live / Acoustic'],
+    djIds: ['ent-dj-2'],
+    imageUrl: 'https://images.unsplash.com/photo-1501281668745-f7f57925c3b4?auto=format&fit=crop&w=1000&q=80',
+    description: 'Guitare sèche, voix soul et sélection vinyle Rumba dans l’âme historique de Kalamu.',
+    sectionTag: 'NEW',
+    isAlmostSoldOut: false,
+    friendsGoingCount: 1,
+    friendsGoingNames: ['Grace K.'],
+    priceFromCDF: 12000,
+    priceFromUSD: 4,
+    djRequestsEnabled: false,
+    isLiveNow: false,
+    refundPolicy: DEFAULT_REFUND_POLICY,
+    isActive: true,
+    ticketsSold: 92,
+    entriesScanned: 0,
+    tiers: [
+      {
+        id: 'tier-kl-std',
+        name: 'Standard',
+        description: 'Placement libre assis / debout.',
+        priceCDF: 12000,
+        priceUSD: 4,
+        quota: 200,
+        remaining: 108,
+        endsAtLabel: 'Jusqu’au 25 déc.'
+      }
+    ]
   }
+];
+
+export const INITIAL_DJ_SLOTS: DjSlot[] = [
+  {
+    id: 'slot-afro-1',
+    eventId: 'evt-afro-house',
+    djId: 'ent-dj-1',
+    djName: 'DJ Kongo Pulse',
+    slotLabel: 'CRÉNEAU 23:00 — 01:00',
+    isLive: true,
+    isPaused: false
+  },
+  {
+    id: 'slot-bandal-1',
+    eventId: 'evt-ndombolo-bandal',
+    djId: 'ent-dj-2',
+    djName: 'Maman Beya',
+    slotLabel: 'CRÉNEAU 22:00 — 00:30',
+    isLive: true,
+    isPaused: false
+  }
+];
+
+export const INITIAL_SONG_REQUESTS: SongRequest[] = [
+  {
+    id: 'req-1',
+    slotId: 'slot-afro-1',
+    eventId: 'evt-afro-house',
+    title: 'Kinshasa Bounce (Afro Mix)',
+    artist: 'Innoss’B & DJ Kongo Pulse',
+    requesterUserId: 'usr-demo-a',
+    requesterName: 'Joel K.',
+    voterUserIds: Array.from({ length: 42 }, (_, i) => `u-${i}`),
+    votesCount: 42,
+    status: 'PLAYED',
+    createdAt: '2026-12-16T22:55:00.000Z',
+    playedAt: '23:14'
+  },
+  {
+    id: 'req-2',
+    slotId: 'slot-afro-1',
+    eventId: 'evt-afro-house',
+    title: 'Gombe Nights',
+    artist: 'gaz mawete · Remix',
+    requesterUserId: 'usr-demo-b',
+    requesterName: 'Sarah M.',
+    voterUserIds: Array.from({ length: 31 }, (_, i) => `v-${i}`),
+    votesCount: 31,
+    status: 'ACCEPTED',
+    createdAt: '2026-12-16T23:04:00.000Z'
+  },
+  {
+    id: 'req-3',
+    slotId: 'slot-afro-1',
+    eventId: 'evt-afro-house',
+    title: 'Amapiano Moto',
+    artist: 'Kabza De Small & Fally Ipupa',
+    requesterUserId: 'usr-demo-c',
+    requesterName: 'Tresor B.',
+    voterUserIds: Array.from({ length: 12 }, (_, i) => `w-${i}`),
+    votesCount: 12,
+    status: 'SENT',
+    createdAt: '2026-12-16T23:18:00.000Z'
+  }
+];
+
+export const INITIAL_ANNOUNCEMENTS: EventAnnouncement[] = [
+  {
+    id: 'ann-1',
+    eventId: 'evt-afro-house',
+    authorId: 'ent-org-1',
+    authorName: 'Kinshasa After Dark Collective',
+    authorRoleLabel: 'Organisateur',
+    category: 'HORAIRES',
+    message: 'Ouverture des portes à 21:30. DJ Kongo Pulse prend la cabine à 23:00. Prépare ton QR à l’entrée pour débloquer les demandes au DJ.',
+    createdAt: '2026-12-16T19:00:00.000Z',
+    reactionsCount: 28,
+    reactedUserIds: []
+  },
+  {
+    id: 'ann-2',
+    eventId: 'evt-afro-house',
+    authorId: 'ent-org-1',
+    authorName: 'Kinshasa After Dark Collective',
+    authorRoleLabel: 'Organisateur',
+    category: 'LINE-UP',
+    message: 'Derniers billets Early Bird bientôt épuisés. Le carré VIP inclut un accès direct à la terrasse fleuve.',
+    createdAt: '2026-12-16T20:15:00.000Z',
+    reactionsCount: 14,
+    reactedUserIds: []
+  }
+];
+
+export const INITIAL_TICKETS: RadarTicket[] = [
+  {
+    ticketId: 'TCK-RF-8421',
+    eventId: 'evt-afro-house',
+    eventTitle: 'AFRO HOUSE NIGHT',
+    eventDateLabel: 'SAM. 20 DÉC. · 22:00',
+    eventCommune: 'Gombe',
+    venueName: 'La Terrasse du Fleuve',
+    tierId: 'tier-ah-early',
+    tierName: 'Early bird',
+    holderName: 'Monyanyo Mabwa',
+    holderPhone: '+243 821 821 865',
+    holderEmail: 'monyanyo@radarfever.cd',
+    pricePaidCDF: 15000,
+    pricePaidUSD: 5,
+    qrToken: 'RF-AFRO-8421',
+    status: 'SCANNED_ENTERED',
+    purchasedAt: '2026-12-15T14:20:00.000Z',
+    scannedAt: '2026-12-16T22:10:00.000Z'
+  }
+];
+
+// Catalogue musical de suggestion rapide pour le module Demandes au DJ
+export const DJ_TRACK_CATALOG: { title: string; artist: string; genre: string }[] = [
+  { title: 'Kinshasa Bounce (Afro Mix)', artist: 'Innoss’B & DJ Kongo Pulse', genre: 'Afro House' },
+  { title: 'Gombe Nights', artist: 'Gaz Mawete · Remix', genre: 'Afro Trap' },
+  { title: 'Amapiano Moto', artist: 'Kabza De Small & Fally Ipupa', genre: 'Amapiano' },
+  { title: 'Mayi Ya Sika', artist: 'Fally Ipupa', genre: 'Rumba' },
+  { title: 'Tshwala Bam', artist: 'TitoM & Yuppe', genre: 'Amapiano' },
+  { title: 'Mabina Ya Bandal', artist: 'Maman Beya', genre: 'Ndombolo' },
+  { title: 'Congo Pulse 243', artist: 'DJ Kongo Pulse', genre: 'Électro' },
+  { title: 'Mboka Elengi', artist: 'Ferré Gola', genre: 'Rumba' }
 ];

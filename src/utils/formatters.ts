@@ -1,46 +1,33 @@
-/**
- * Utilitaires de formatage monétaire et date pour la RDC
- */
+// Utilitaires de formatage RADAR FEVER (FC / USD & Dates Kinshasa)
 
-// Taux indicatif de référence (Kinshasa 2026 : 1 USD = 2850 CDF)
-export const EXCHANGE_RATE_USD_CDF = 2850;
+export const EXCHANGE_RATE_CDF = 2850;
 
-export function formatUSD(amount: number): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  }).format(amount);
+export function formatCDF(amountCDF: number): string {
+  return `${Math.round(amountCDF).toLocaleString('fr-FR').replace(/\u202f/g, ' ')} FC`;
 }
 
-export function formatCDF(amountUSD: number): string {
-  const cdf = Math.round(amountUSD * EXCHANGE_RATE_USD_CDF);
-  return new Intl.NumberFormat('fr-CD', {
-    style: 'decimal',
-    maximumFractionDigits: 0
-  }).format(cdf) + ' FC';
+export function formatUSD(amountUSD: number): string {
+  return `$${Number(amountUSD).toFixed(amountUSD % 1 === 0 ? 0 : 2)}`;
 }
 
-export function formatDualCurrency(amountUSD: number): string {
-  return `${formatUSD(amountUSD)} (${formatCDF(amountUSD)})`;
+export function convertUSDToCDF(amountUSD: number): number {
+  return Math.round(amountUSD * EXCHANGE_RATE_CDF);
 }
 
-export function formatDateTime(isoString: string): string {
-  const date = new Date(isoString);
-  return new Intl.DateTimeFormat('fr-FR', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit'
-  }).format(date);
+export function formatTimeHHMM(isoDate?: string): string {
+  if (!isoDate) return '';
+  const d = new Date(isoDate);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 }
 
-export function formatPhoneNumber(phone: string): string {
-  // Nettoyer et formater au format standard congolais (+243 81 ...)
-  const cleaned = phone.replace(/\D/g, '');
-  if (cleaned.startsWith('243') && cleaned.length >= 12) {
-    return `+243 ${cleaned.slice(3, 5)} ${cleaned.slice(5, 8)} ${cleaned.slice(8)}`;
+export function generateUniqueQRToken(prefix = 'RF'): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let part1 = '';
+  let part2 = '';
+  for (let i = 0; i < 4; i++) {
+    part1 += chars[Math.floor(Math.random() * chars.length)];
+    part2 += chars[Math.floor(Math.random() * chars.length)];
   }
-  return phone;
+  return `${prefix}-${part1}-${part2}`;
 }

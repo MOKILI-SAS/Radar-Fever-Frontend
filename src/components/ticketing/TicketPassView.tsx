@@ -1,248 +1,213 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { PurchasedTicket } from '../../types';
-import { formatUSD } from '../../utils/formatters';
-import { QrCode, Download, Printer, Copy, Check, Radio, Send } from 'lucide-react';
+import { RadarTicket } from '../../types';
+import { formatCDF, formatUSD } from '../../utils/formatters';
+import { QrCode, Download, Printer, Copy, Check, Send, ArrowRightLeft } from 'lucide-react';
 
-export const TicketPassView: React.FC<{ ticket: PurchasedTicket }> = ({ ticket }) => {
+interface TicketPassViewProps {
+  ticket: RadarTicket;
+  onTransferClick?: (ticket: RadarTicket) => void;
+}
+
+export const TicketPassView: React.FC<TicketPassViewProps> = ({ ticket, onTransferClick }) => {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [copied, setCopied] = useState<boolean>(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    QRCode.toDataURL(ticket.ticketId, {
-      width: 180,
+    QRCode.toDataURL(ticket.qrToken, {
+      width: 200,
       margin: 1,
-      color: {
-        dark: '#14110F',
-        light: '#FFFFFF'
-      }
-    }).then(setQrDataUrl).catch(console.error);
-  }, [ticket]);
-
-  const handlePrint = () => {
-    window.print();
-  };
+      color: { dark: '#0A0A0A', light: '#FFFFFF' }
+    })
+      .then(setQrDataUrl)
+      .catch(console.error);
+  }, [ticket.qrToken]);
 
   const handleDownload = () => {
-    const ticketContent = `
-==================================================
-        VUKA PAY — BILLET NUMÉRIQUE SÉCURISÉ
-==================================================
-RÉFÉRENCE BILLET : ${ticket.ticketId}
-ACTIVITÉ / PASS  : ${ticket.ticketName}
-DATE D'ACHAT     : ${new Date(ticket.purchaseDate).toLocaleString('fr-FR')}
+    const content = [
+      '==================================================',
+      '        RADAR FEVER — BILLET NOMINATIF QR         ',
+      '==================================================',
+      `RÉFÉRENCE : ${ticket.ticketId}`,
+      `CODE QR   : ${ticket.qrToken}`,
+      `ÉVÉNEMENT : ${ticket.eventTitle}`,
+      `DATE      : ${ticket.eventDateLabel}`,
+      `LIEU      : ${ticket.venueName} · ${ticket.eventCommune}`,
+      `CATÉGORIE : ${ticket.tierName}`,
+      `TITULAIRE : ${ticket.holderName}`,
+      `TÉLÉPHONE : ${ticket.holderPhone}`,
+      `PRIX      : ${formatCDF(ticket.pricePaidCDF)} (${formatUSD(ticket.pricePaidUSD)})`,
+      `STATUT    : ${ticket.status}`,
+      '--------------------------------------------------',
+      'Présente ce QR à l’entrée pour scanner ton pass',
+      'et débloquer les demandes de chansons au DJ.',
+      'Propulsé par MOKILI — RADAR FEVER',
+      '=================================================='
+    ].join('\n');
 
-TITULAIRE        : ${ticket.buyerName}
-TÉLÉPHONE        : ${ticket.buyerPhone}
-EMAIL            : ${ticket.buyerEmail}
-MONTANT RÉGLÉ    : ${formatUSD(ticket.pricePaidUSD)}
-STATUT           : ${ticket.status === 'VALID' ? 'VALIDE / NON SCANNÉ' : 'DÉJÀ VALIDÉ'}
-
-Jeton Cryptographique (QR) : ${ticket.qrCodeToken}
-Code Contrôle Portes       : ${ticket.ticketId}
-
-INSTRUCTIONS D'ACCÈS :
-- Présentez ce reçu ou votre QR Code officiel à la porte.
-- Contrôle instantané NFC / Scanner Starlink en moins de 500ms.
-- Retrait du bracelet RFID sans contact pour tout pass multi-jours.
-
-Propulsé par MOKILI — Plateforme VUKA Pay RDC
-==================================================
-`;
-    const blob = new Blob([ticketContent], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Billet-VUKA-${ticket.ticketId}.txt`;
+    link.download = `Billet-RADAR-FEVER-${ticket.ticketId}.txt`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   };
 
-  const getShareText = () => {
-    return `Billet Officiel VUKA Pay (${ticket.ticketId})\nActivité : ${ticket.ticketName}\nTitulaire : ${ticket.buyerName}\nStatut : Valide\nConsultez et vérifiez sur : ${window.location.origin}`;
-  };
+  const shareText = `Mon billet RADAR FEVER (${ticket.ticketId})\nÉvénement : ${ticket.eventTitle}\nDate : ${ticket.eventDateLabel}\nTitulaire : ${ticket.holderName}\nCode QR : ${ticket.qrToken}`;
 
-  const handleShareWhatsApp = () => {
-    const text = encodeURIComponent(getShareText());
-    const whatsappUrl = `https://api.whatsapp.com/send?text=${text}`;
-    window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+  const handleWhatsApp = () => {
+    window.open(
+      `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
   };
 
   const handleCopy = async () => {
-    const text = `${getShareText()}\n${window.location.href}`;
-    let success = false;
-
-    if (navigator.clipboard && navigator.clipboard.writeText) {
+    if (navigator.clipboard?.writeText) {
       try {
-        await navigator.clipboard.writeText(text);
-        success = true;
+        await navigator.clipboard.writeText(shareText);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
       } catch {
-        success = false;
+        // ignore
       }
-    }
-
-    if (!success) {
-      try {
-        const textArea = document.createElement('textarea');
-        textArea.value = text;
-        textArea.style.position = 'fixed';
-        textArea.style.left = '-999999px';
-        textArea.style.top = '-999999px';
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        document.execCommand('copy');
-        textArea.remove();
-        success = true;
-      } catch {
-        success = false;
-      }
-    }
-
-    if (success) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 3000);
     }
   };
 
   return (
-    <div className="bg-[#1E1A17] border border-[#2A2420] rounded-[24px] overflow-hidden shadow-2xl max-w-md mx-auto text-left">
-      {/* Top Banner */}
-      <div className="bg-[#14110F] px-4 py-3 text-white border-b border-[#2A2420]">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#FF6A2B] animate-pulse"></span>
-            <span className="text-[11px] font-black uppercase tracking-widest text-[#FF6A2B] font-heading">
-              BILLET OFFICIEL • VUKA SECURE
-            </span>
+    <div className="bg-[#1A1A1A] border border-[#2B2B2B] rounded-3xl overflow-hidden text-white max-w-md mx-auto">
+      <div className="bg-[#0A0A0A] px-5 py-4 border-b border-[#2B2B2B] flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="text-[11px] font-heading font-semibold uppercase tracking-[0.06em] text-[#FF2E4D]">
+            Billet Officiel · {ticket.tierName}
           </div>
-          <span className="text-[10px] font-mono bg-[#2A2420] px-2 py-0.5 rounded-md font-bold text-[#FFC21A]">
-            {ticket.ticketId}
-          </span>
+          <h3 className="font-heading text-lg font-semibold uppercase text-white truncate">
+            {ticket.eventTitle}
+          </h3>
+          <div className="text-xs text-[#A3A3A3] truncate">
+            {ticket.eventDateLabel} · {ticket.eventCommune}
+          </div>
         </div>
-        <h4 className="text-base sm:text-lg font-bold mt-1 text-white font-heading truncate">
-          {ticket.ticketName}
-        </h4>
+        <span className="px-2.5 py-1 rounded-md bg-[#1A1A1A] border border-[#2B2B2B] font-mono text-[11px] text-white shrink-0">
+          {ticket.qrToken}
+        </span>
       </div>
 
-      {/* Main Ticket Body */}
-      <div className="p-4 sm:p-5 space-y-4">
-        
-        {/* QR Code Centerpiece */}
-        <div className="flex flex-col items-center justify-center p-3 rounded-2xl bg-white border border-[#E5E0D8]">
-          {qrDataUrl ? (
-            <img 
-              src={qrDataUrl} 
-              alt={`QR Code Billet ${ticket.ticketId}`} 
-              className="w-32 h-32 sm:w-36 sm:h-36 object-contain" 
-            />
+      <div className="p-5 space-y-4">
+        {/* QR Code */}
+        <div className="bg-white rounded-2xl p-4 flex flex-col items-center justify-center">
+          {ticket.status === 'TRANSFERRED' || ticket.status === 'CANCELLED' ? (
+            <div className="py-10 text-center space-y-1 text-[#0A0A0A]">
+              <div className="font-heading font-bold text-sm uppercase">QR ANNULÉ</div>
+              <div className="text-xs text-[#6B6B6B]">
+                Transféré vers {ticket.transferredToName || 'un autre participant'}
+              </div>
+            </div>
+          ) : qrDataUrl ? (
+            <img src={qrDataUrl} alt={`QR ${ticket.qrToken}`} className="w-40 h-40 object-contain" />
           ) : (
-            <div className="w-32 h-32 sm:w-36 sm:h-36 bg-[#F5F3EF] flex items-center justify-center">
-              <QrCode className="w-8 h-8 text-[#9C9488] animate-spin" />
+            <div className="w-40 h-40 flex items-center justify-center text-[#0A0A0A]">
+              <QrCode className="w-8 h-8 animate-spin" />
             </div>
           )}
-          <span className="text-[10px] font-mono text-[#14110F] mt-1.5 font-bold tracking-wider">
+          <span className="text-[11px] font-mono font-bold text-[#0A0A0A] mt-2">
             {ticket.ticketId}
           </span>
         </div>
 
-        {/* Info Grid - 4 cases compactes */}
-        <div className="grid grid-cols-2 gap-2 text-xs">
-          <div className="p-2 sm:p-2.5 rounded-xl bg-[#14110F] border border-[#2A2420]">
-            <div className="text-[#9C9488] uppercase text-[9px] font-bold">Titulaire</div>
-            <div className="text-white font-semibold truncate mt-0.5 text-xs">{ticket.buyerName}</div>
+        {/* Infos Titulaire & Statut */}
+        <div className="grid grid-cols-2 gap-2.5 text-xs">
+          <div className="p-3 rounded-xl bg-[#0A0A0A] border border-[#2B2B2B]">
+            <div className="text-[10px] uppercase text-[#A3A3A3]">Titulaire</div>
+            <div className="font-semibold text-white truncate mt-0.5">{ticket.holderName}</div>
           </div>
-          <div className="p-2 sm:p-2.5 rounded-xl bg-[#14110F] border border-[#2A2420]">
-            <div className="text-[#9C9488] uppercase text-[9px] font-bold">Téléphone</div>
-            <div className="text-white font-mono mt-0.5 text-xs truncate">{ticket.buyerPhone}</div>
-          </div>
-          <div className="p-2 sm:p-2.5 rounded-xl bg-[#14110F] border border-[#2A2420]">
-            <div className="text-[#9C9488] uppercase text-[9px] font-bold">Statut Entrée</div>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              {ticket.status === 'VALID' ? (
-                <>
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#167A42]"></span>
-                  <span className="text-[#167A42] font-bold text-[11px]">Valide / Non Scanné</span>
-                </>
-              ) : (
-                <>
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#0E5A8A]"></span>
-                  <span className="text-[#0E5A8A] font-bold text-[11px]">Scanné (Entré)</span>
-                </>
-              )}
+          <div className="p-3 rounded-xl bg-[#0A0A0A] border border-[#2B2B2B]">
+            <div className="text-[10px] uppercase text-[#A3A3A3]">Prix réglé</div>
+            <div className="font-semibold text-white tnum mt-0.5">
+              {formatCDF(ticket.pricePaidCDF)}
             </div>
           </div>
-          <div className="p-2 sm:p-2.5 rounded-xl bg-[#14110F] border border-[#2A2420]">
-            <div className="text-[#9C9488] uppercase text-[9px] font-bold">Prix Réglé</div>
-            <div className="text-[#FFC21A] font-mono font-bold mt-0.5 text-xs">{formatUSD(ticket.pricePaidUSD)}</div>
+          <div className="p-3 rounded-xl bg-[#0A0A0A] border border-[#2B2B2B] col-span-2 flex items-center justify-between">
+            <span className="text-[10px] uppercase text-[#A3A3A3]">Statut d’entrée</span>
+            {ticket.status === 'VALID' && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#22C55E] text-[#0A0A0A] text-[11px] font-semibold">
+                Valide · Prêt pour l’entrée
+              </span>
+            )}
+            {ticket.status === 'SCANNED_ENTERED' && (
+              <span className="px-2.5 py-0.5 rounded-full bg-white text-[#0A0A0A] text-[11px] font-semibold">
+                Scanné à l’entrée · Sons DJ débloqués
+              </span>
+            )}
+            {(ticket.status === 'TRANSFERRED' || ticket.status === 'CANCELLED') && (
+              <span className="px-2.5 py-0.5 rounded-full bg-[#2B2B2B] text-[#A3A3A3] text-[11px] font-semibold">
+                Annulé (Transféré)
+              </span>
+            )}
           </div>
         </div>
 
-        {/* RFID / Entrée Note */}
-        <div className="p-2.5 rounded-xl bg-[#14110F] border border-[#2A2420] flex items-start gap-2.5 text-xs">
-          <Radio className="w-3.5 h-3.5 text-[#FF6A2B] shrink-0 mt-0.5 animate-pulse" />
-          <div className="text-[#F5F3EF] text-[11px] leading-tight">
-            <span className="font-bold text-white">Retrait RFID / Accès Portes :</span> Présentez ce QR Code aux postes de contrôle d'accès pour valider votre entrée ou lier votre bracelet sans contact.
-          </div>
-        </div>
-
-        {/* Feedback Visuel lors de la copie */}
         {copied && (
-          <div className="p-2 rounded-xl bg-[#167A42]/20 border border-[#167A42]/40 text-[#4ADE80] text-xs font-semibold flex items-center justify-center gap-1.5 animate-in fade-in duration-150">
-            <Check className="w-4 h-4 text-[#4ADE80]" />
-            <span>Lien et résumé du billet copiés dans le presse-papier !</span>
+          <div className="p-2 rounded-xl bg-[#22C55E]/15 border border-[#22C55E] text-xs text-white text-center flex items-center justify-center gap-1.5">
+            <Check className="w-4 h-4 text-[#22C55E]" />
+            <span>Références du billet copiées !</span>
           </div>
         )}
 
-        {/* Action Toolbar : Télécharger, WhatsApp, Copier, Imprimer (Tester retiré) */}
-        <div className="pt-2 border-t border-[#2A2420] grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {/* 1. Télécharger */}
-          <button
-            type="button"
-            onClick={handleDownload}
-            className="py-2.5 px-2 rounded-xl bg-[#14110F] hover:bg-[#2A2420] border border-[#2A2420] text-[11px] font-semibold text-[#F5F3EF] flex items-center justify-center gap-1.5 transition active:scale-95"
-            title="Télécharger le billet texte officiel"
-          >
-            <Download className="w-3.5 h-3.5 text-[#FF6A2B]" />
-            <span>Télécharger</span>
-          </button>
+        {/* Actions billet */}
+        {ticket.status !== 'TRANSFERRED' && ticket.status !== 'CANCELLED' && (
+          <div className="space-y-2 pt-2 border-t border-[#2B2B2B]">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button
+                type="button"
+                onClick={handleDownload}
+                className="py-2.5 px-2 rounded-xl bg-[#0A0A0A] hover:bg-[#2B2B2B] border border-[#2B2B2B] text-xs font-medium text-white flex items-center justify-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5 text-[#FF2E4D]" />
+                <span>Télécharger</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleWhatsApp}
+                className="py-2.5 px-2 rounded-xl bg-[#0A0A0A] hover:bg-[#2B2B2B] border border-[#2B2B2B] text-xs font-medium text-white flex items-center justify-center gap-1.5"
+              >
+                <Send className="w-3.5 h-3.5 text-[#22C55E]" />
+                <span>WhatsApp</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="py-2.5 px-2 rounded-xl bg-[#0A0A0A] hover:bg-[#2B2B2B] border border-[#2B2B2B] text-xs font-medium text-white flex items-center justify-center gap-1.5"
+              >
+                <Copy className="w-3.5 h-3.5 text-white" />
+                <span>Copier</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="py-2.5 px-2 rounded-xl bg-[#0A0A0A] hover:bg-[#2B2B2B] border border-[#2B2B2B] text-xs font-medium text-white flex items-center justify-center gap-1.5"
+              >
+                <Printer className="w-3.5 h-3.5 text-[#A3A3A3]" />
+                <span>Imprimer</span>
+              </button>
+            </div>
 
-          {/* 2. Partager sur WhatsApp */}
-          <button
-            type="button"
-            onClick={handleShareWhatsApp}
-            className="py-2.5 px-2 rounded-xl bg-[#14110F] hover:bg-[#2A2420] border border-[#2A2420] text-[11px] font-semibold text-[#F5F3EF] flex items-center justify-center gap-1.5 transition active:scale-95"
-            title="Envoyer le billet directement par WhatsApp"
-          >
-            <Send className="w-3.5 h-3.5 text-[#25D366]" />
-            <span>WhatsApp</span>
-          </button>
-
-          {/* 3. Copier Lien / Reçu */}
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="py-2.5 px-2 rounded-xl bg-[#14110F] hover:bg-[#2A2420] border border-[#2A2420] text-[11px] font-semibold text-[#F5F3EF] flex items-center justify-center gap-1.5 transition active:scale-95"
-            title="Copier les références du billet"
-          >
-            <Copy className="w-3.5 h-3.5 text-[#FFC21A]" />
-            <span>Copier</span>
-          </button>
-
-          {/* 4. Imprimer */}
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="py-2.5 px-2 rounded-xl bg-[#14110F] hover:bg-[#2A2420] border border-[#2A2420] text-[11px] font-semibold text-[#F5F3EF] flex items-center justify-center gap-1.5 transition active:scale-95"
-            title="Imprimer le pass"
-          >
-            <Printer className="w-3.5 h-3.5 text-[#F5F3EF]" />
-            <span>Imprimer</span>
-          </button>
-        </div>
-
+            {ticket.status === 'VALID' && onTransferClick && (
+              <button
+                type="button"
+                onClick={() => onTransferClick(ticket)}
+                className="w-full py-2.5 rounded-xl bg-[#0A0A0A] hover:bg-[#2B2B2B] border border-[#2B2B2B] text-xs font-semibold text-white flex items-center justify-center gap-2"
+              >
+                <ArrowRightLeft className="w-3.5 h-3.5 text-[#FF2E4D]" />
+                <span>Transférer ce billet à un ami (annule ce QR)</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
