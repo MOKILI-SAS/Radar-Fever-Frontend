@@ -280,8 +280,28 @@ export const RadarFeedView: React.FC = () => {
             </button>
           </form>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <div className="flex h-11 min-w-0 items-center gap-2 rounded-full border border-[#2B2B2B] bg-[#0A0A0A] px-3.5">
+          <div className="flex shrink-0 flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsTicketVerificationOpen(true)}
+                className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#2B2B2B] bg-[#0A0A0A] px-3 text-white font-heading text-xs font-semibold uppercase tracking-[0.04em] transition-colors hover:border-[#A3A3A3] sm:gap-2 sm:px-4"
+              >
+                <ShieldCheck className="h-4 w-4 shrink-0 text-[#22C55E]" />
+                <span>Vérifier un billet</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={openPublishFlow}
+                className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#FF2E4D] bg-[#0A0A0A] px-3 font-heading text-xs font-semibold uppercase tracking-[0.04em] text-white transition-colors hover:bg-[#2B2B2B] sm:gap-2 sm:px-4"
+              >
+                <Plus className="h-4 w-4 shrink-0 text-[#FF2E4D]" />
+                <span>Publier</span>
+              </button>
+            </div>
+
+            <div className="flex h-11 min-w-0 items-center gap-2 rounded-full border border-[#2B2B2B] bg-[#0A0A0A] px-3.5 sm:order-first">
               <MapPin className="h-4 w-4 shrink-0 text-[#FF2E4D]" />
               <select
                 value={communeFilter}
@@ -294,24 +314,6 @@ export const RadarFeedView: React.FC = () => {
                 ))}
               </select>
             </div>
-
-            <button
-              type="button"
-              onClick={() => setIsTicketVerificationOpen(true)}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-[#2B2B2B] bg-[#0A0A0A] px-4 text-white font-heading text-xs font-semibold uppercase tracking-[0.04em] transition-colors hover:border-[#A3A3A3]"
-            >
-              <ShieldCheck className="h-4 w-4 text-[#22C55E]" />
-              <span>Vérifier un billet</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={openPublishFlow}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-[#FF2E4D] bg-[#0A0A0A] px-4 font-heading text-xs font-semibold uppercase tracking-[0.04em] text-white transition-colors hover:bg-[#2B2B2B]"
-            >
-              <Plus className="h-4 w-4 text-[#FF2E4D]" />
-              <span>Publier</span>
-            </button>
           </div>
         </div>
 
