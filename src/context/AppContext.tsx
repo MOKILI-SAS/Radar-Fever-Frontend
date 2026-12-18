@@ -28,6 +28,8 @@ import {
 } from '../data/mockData';
 import { generateUniqueQRToken } from '../utils/formatters';
 import { apiRequest, canUseLocalPreviewFallback, saveApiToken } from '../utils/api';
+import { APP_STATE_KEY as STORAGE_KEY, getAppStorage, IS_PRESENTATION_MODE, PresentationRole } from '../utils/appMode';
+import { createLocalId, readBusinessStore, writeBusinessStore } from '../utils/dashboardStore';
 
 interface AppContextType {
   // Navigation
@@ -49,6 +51,9 @@ interface AppContextType {
   setAuthModalMode: (mode: 'LOGIN' | 'REGISTER') => void;
   loginUser: (identifier: string, password: string) => Promise<UserAccount>;
   registerUser: (name: string, email: string, phone: string, password: string, roles?: RadarRole[]) => Promise<UserAccount>;
+  presentationProfiles: UserAccount[];
+  createPresentationProfile: (name: string, role: PresentationRole) => void;
+  resumePresentationProfile: (id: string) => void;
   logoutUser: () => void;
   updateUserProfile: (data: Partial<UserAccount>) => void;
   toggleUserRole: (role: RadarRole) => void;
@@ -140,7 +145,6 @@ interface AppContextType {
   deleteOrganizerEvent: (eventId: string) => void;
 }
 
-const STORAGE_KEY = 'radar_fever_state_v1';
 const ROLE_INDEX_KEY = `${STORAGE_KEY}_role_index`;
 
 const userIdFromEmail = (email: string) =>
@@ -180,15 +184,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => {
     try {
-      const raw = localStorage.getItem(`${STORAGE_KEY}_user`);
+      const raw = getAppStorage().getItem(`${STORAGE_KEY}_user`);
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
     }
   });
+  const [presentationProfiles, setPresentationProfiles] = useState<UserAccount[]>(() => {
+    if (!IS_PRESENTATION_MODE) return [];
+    try {
+      const raw = getAppStorage().getItem(`${STORAGE_KEY}_profiles`);
+      const profiles: unknown = raw ? JSON.parse(raw) : [];
+      return Array.isArray(profiles) ? profiles as UserAccount[] : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    if (!IS_PRESENTATION_MODE || !currentUser) return;
+    setPresentationProfiles((profiles) => [
+      currentUser,
+      ...profiles.filter((profile) => profile.id !== currentUser.id)
+    ]);
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (!IS_PRESENTATION_MODE) return;
+    try {
+      getAppStorage().setItem(`${STORAGE_KEY}_profiles`, JSON.stringify(presentationProfiles));
+    } catch {
+      // The current profile remains available in memory.
+    }
+  }, [presentationProfiles]);
   const [roleIndex, setRoleIndex] = useState<RoleIndex>(() => {
     try {
-      const raw = localStorage.getItem(ROLE_INDEX_KEY);
+      const raw = getAppStorage().getItem(ROLE_INDEX_KEY);
       return raw ? JSON.parse(raw) as RoleIndex : {};
     } catch {
       return {};
@@ -207,7 +238,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
     setRoleIndex(next);
     try {
-      localStorage.setItem(ROLE_INDEX_KEY, JSON.stringify(next));
+      getAppStorage().setItem(ROLE_INDEX_KEY, JSON.stringify(next));
     } catch {
       // Keep the role selection for the current preview session.
     }
@@ -217,17 +248,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [events, setEvents] = useState<RadarEvent[]>(() => {
     try {
-      const raw = localStorage.getItem(`${STORAGE_KEY}_events`);
+      const raw = getAppStorage().getItem(`${STORAGE_KEY}_events`);
       return raw ? JSON.parse(raw) : INITIAL_EVENTS;
     } catch {
       return INITIAL_EVENTS;
     }
   });
 
-  const [entities, setEntities] = useState<FollowableEntity[]>(INITIAL_ENTITIES);
+  const [entities, setEntities] = useState<FollowableEntity[]>(() => {
+    if (!IS_PRESENTATION_MODE) return INITIAL_ENTITIES;
+    try {
+      const raw = getAppStorage().getItem(`${STORAGE_KEY}_entities`);
+      return raw ? JSON.parse(raw) as FollowableEntity[] : INITIAL_ENTITIES;
+    } catch {
+      return INITIAL_ENTITIES;
+    }
+  });
   const [followedEntityIds, setFollowedEntityIds] = useState<string[]>(() => {
     try {
-      const raw = localStorage.getItem(`${STORAGE_KEY}_follows`);
+      const raw = getAppStorage().getItem(`${STORAGE_KEY}_follows`);
       return raw ? JSON.parse(raw) : ['ent-org-1', 'ent-dj-1'];
     } catch {
       return ['ent-org-1', 'ent-dj-1'];
@@ -235,7 +274,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
   const [likedEventIds, setLikedEventIds] = useState<string[]>(() => {
     try {
-      const raw = localStorage.getItem(`${STORAGE_KEY}_likes`);
+      const raw = getAppStorage().getItem(`${STORAGE_KEY}_likes`);
       return raw ? JSON.parse(raw) : [];
     } catch {
       return [];
@@ -244,7 +283,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [tickets, setTickets] = useState<RadarTicket[]>(() => {
     try {
-      const raw = localStorage.getItem(`${STORAGE_KEY}_tickets`);
+      const raw = getAppStorage().getItem(`${STORAGE_KEY}_tickets`);
       return raw ? JSON.parse(raw) : INITIAL_TICKETS;
     } catch {
       return INITIAL_TICKETS;
@@ -253,7 +292,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [djSlots, setDjSlots] = useState<DjSlot[]>(() => {
     try {
-      const raw = localStorage.getItem(`${STORAGE_KEY}_slots`);
+      const raw = getAppStorage().getItem(`${STORAGE_KEY}_slots`);
       return raw ? JSON.parse(raw) : INITIAL_DJ_SLOTS;
     } catch {
       return INITIAL_DJ_SLOTS;
@@ -262,7 +301,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [songRequests, setSongRequests] = useState<SongRequest[]>(() => {
     try {
-      const raw = localStorage.getItem(`${STORAGE_KEY}_requests`);
+      const raw = getAppStorage().getItem(`${STORAGE_KEY}_requests`);
       return raw ? JSON.parse(raw) : INITIAL_SONG_REQUESTS;
     } catch {
       return INITIAL_SONG_REQUESTS;
@@ -281,6 +320,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const directLinkProcessed = useRef(false);
 
   useEffect(() => {
+    if (IS_PRESENTATION_MODE) return;
     let active = true;
     void apiRequest<{ events: Partial<RadarEvent>[]; entities: Partial<FollowableEntity>[] }>('/radar/events')
       .then(({ events: apiEvents, entities: apiEntities }) => {
@@ -347,18 +387,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Persistance locale securisee (sans secrets)
   useEffect(() => {
     try {
-      if (currentUser) localStorage.setItem(`${STORAGE_KEY}_user`, JSON.stringify(currentUser));
-      else localStorage.removeItem(`${STORAGE_KEY}_user`);
-      localStorage.setItem(`${STORAGE_KEY}_events`, JSON.stringify(events));
-      localStorage.setItem(`${STORAGE_KEY}_follows`, JSON.stringify(followedEntityIds));
-      localStorage.setItem(`${STORAGE_KEY}_likes`, JSON.stringify(likedEventIds));
-      localStorage.setItem(`${STORAGE_KEY}_tickets`, JSON.stringify(tickets));
-      localStorage.setItem(`${STORAGE_KEY}_slots`, JSON.stringify(djSlots));
-      localStorage.setItem(`${STORAGE_KEY}_requests`, JSON.stringify(songRequests));
+      if (currentUser) getAppStorage().setItem(`${STORAGE_KEY}_user`, JSON.stringify(currentUser));
+      else getAppStorage().removeItem(`${STORAGE_KEY}_user`);
+      getAppStorage().setItem(`${STORAGE_KEY}_events`, JSON.stringify(events));
+      if (IS_PRESENTATION_MODE) getAppStorage().setItem(`${STORAGE_KEY}_entities`, JSON.stringify(entities));
+      getAppStorage().setItem(`${STORAGE_KEY}_follows`, JSON.stringify(followedEntityIds));
+      getAppStorage().setItem(`${STORAGE_KEY}_likes`, JSON.stringify(likedEventIds));
+      getAppStorage().setItem(`${STORAGE_KEY}_tickets`, JSON.stringify(tickets));
+      getAppStorage().setItem(`${STORAGE_KEY}_slots`, JSON.stringify(djSlots));
+      getAppStorage().setItem(`${STORAGE_KEY}_requests`, JSON.stringify(songRequests));
     } catch {
       // Ignore storage quota errors
     }
-  }, [currentUser, events, followedEntityIds, likedEventIds, tickets, djSlots, songRequests]);
+  }, [currentUser, events, entities, followedEntityIds, likedEventIds, tickets, djSlots, songRequests]);
 
   const toggleLikeEvent = (eventId: string) => {
     setLikedEventIds((prev) =>
@@ -391,6 +432,158 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!roles?.includes('ORGANIZER')) return false;
     setIsPublishModalOpen(true);
     return true;
+  };
+
+  const seedPresentationRole = (profile: UserAccount, role: PresentationRole) => {
+    if (!IS_PRESENTATION_MODE) return;
+    const sampleId = `demo-${profile.id}-${role.toLowerCase()}`;
+    const sampleEvent = events.find((event) => event.isActive && event.ownerUserId)
+      || events.find((event) => event.isActive) || INITIAL_EVENTS[0];
+    const now = new Date().toISOString();
+
+    if (role === 'ORGANIZER' || role === 'DJ') {
+      const entity: FollowableEntity = {
+        id: `entity-${sampleId}`,
+        type: role === 'DJ' ? 'ARTIST_DJ' : 'ORGANIZER',
+        ownerUserId: profile.id,
+        name: profile.name,
+        subtitle: role === 'DJ' ? 'DJ de démonstration' : 'Organisateur de démonstration',
+        genres: ['Afro House'],
+        bio: 'Profil de démonstration.',
+        followersCount: 0,
+        verified: false
+      };
+      setEntities((items) => items.some((item) => item.id === entity.id) ? items : [entity, ...items]);
+
+      if (role === 'ORGANIZER') {
+        const eventId = `event-${sampleId}`;
+        const event: RadarEvent = {
+          ...INITIAL_EVENTS[0],
+          id: eventId,
+          title: `SOIRÉE DÉMO · ${profile.name.toUpperCase()}`,
+          organizerId: entity.id,
+          organizerName: profile.name,
+          ownerUserId: profile.id,
+          sectionTag: 'NEW',
+          tiers: INITIAL_EVENTS[0].tiers.map((tier, index) => ({ ...tier, id: `tier-${eventId}-${index}`, remaining: tier.quota })),
+          ticketsSold: 0,
+          entriesScanned: 0,
+          friendsGoingCount: 0,
+          friendsGoingNames: [],
+          isAlmostSoldOut: false,
+          isLiveNow: false
+        };
+        setEvents((items) => items.some((item) => item.id === eventId) ? items : [event, ...items]);
+      } else {
+        const slotId = `slot-${sampleId}`;
+        setDjSlots((items) => items.some((item) => item.id === slotId) ? items : [{
+          id: slotId,
+          eventId: sampleEvent.id,
+          djId: entity.id,
+          djUserId: profile.id,
+          djName: profile.name,
+          slotLabel: 'CRÉNEAU DÉMO',
+          isLive: true,
+          isPaused: false
+        }, ...items]);
+        setSongRequests((items) => {
+          if (items.some((item) => item.slotId === slotId)) return items;
+          return [...INITIAL_SONG_REQUESTS.slice(0, 3).map((request, index) => ({
+            ...request,
+            id: `request-${sampleId}-${index}`,
+            slotId,
+            eventId: sampleEvent.id,
+            createdAt: now
+          })), ...items];
+        });
+      }
+    }
+
+    if (role === 'FESTIVALIER') {
+      const tier = sampleEvent.tiers[0];
+      if (tier) {
+        const ticket: RadarTicket = {
+          ticketId: `ticket-${sampleId}`,
+          eventId: sampleEvent.id,
+          eventTitle: sampleEvent.title,
+          eventDateLabel: sampleEvent.dateLabel,
+          eventCommune: sampleEvent.commune,
+          venueName: sampleEvent.venueName,
+          tierId: tier.id,
+          tierName: tier.name,
+          holderName: profile.name,
+          holderPhone: '',
+          holderEmail: profile.email,
+          pricePaidCDF: tier.priceCDF,
+          pricePaidUSD: tier.priceUSD,
+          qrToken: generateUniqueQRToken(),
+          status: 'VALID',
+          purchasedAt: now
+        };
+        setTickets((items) => items.some((item) => item.ticketId === ticket.ticketId) ? items : [ticket, ...items]);
+      }
+    }
+
+    if (role === 'FESTIVALIER' || role === 'STANDIER') {
+      const store = readBusinessStore();
+      if (role === 'FESTIVALIER' && !store.walletMovements.some((item) => item.id === `wallet-${sampleId}`)) {
+        store.walletMovements.unshift({
+          id: `wallet-${sampleId}`, userId: profile.id, kind: 'RECHARGE',
+          label: 'Crédit de démonstration', amountCDF: 50000, direction: 'CRÉDIT',
+          status: 'CONFIRMÉ', createdAt: now
+        });
+      }
+      if (role === 'STANDIER' && !store.standRequests.some((item) => item.id === `stand-${sampleId}`)) {
+        store.standRequests.unshift({
+          id: `stand-${sampleId}`, eventId: sampleEvent.id,
+          organizerUserId: sampleEvent.ownerUserId || '', standierUserId: profile.id,
+          standName: `Stand ${profile.name}`, contact: profile.email, status: 'ACCEPTÉ',
+          commissionRate: 10, createdAt: now
+        });
+        store.products.unshift({
+          id: `product-${sampleId}`, ownerUserId: profile.id, eventId: sampleEvent.id,
+          name: 'Eau minérale', category: 'BOISSON', priceCDF: 2500, stock: 30,
+          active: true, grossCDF: 10000, soldCount: 4
+        });
+        store.standOpen[`${profile.id}:${sampleEvent.id}`] = true;
+      }
+      writeBusinessStore(store);
+    }
+  };
+
+  const openPresentationProfile = (profile: UserAccount) => {
+    if (!IS_PRESENTATION_MODE) return;
+    setCurrentUser(profile);
+    rememberUserRoles(profile);
+    setIsAuthModalOpen(false);
+    if (!continuePendingPublish(profile.roles)) setActiveTab('ACCOUNT');
+  };
+
+  const createPresentationProfile = (name: string, role: PresentationRole) => {
+    if (!IS_PRESENTATION_MODE || !name.trim()) return;
+    const id = createLocalId('demo');
+    const cleanName = name.trim().slice(0, 60);
+    const slug = cleanName.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const profile: UserAccount = {
+      id,
+      name: cleanName,
+      pseudo: `@${slug || 'profil'}-${id.slice(-4)}`,
+      email: `${id}@demo.invalid`,
+      phone: '',
+      countryCode: '+243',
+      preferredGenres: ['Afro House', 'Ndombolo'],
+      showPastEvents: true,
+      roles: [role],
+      blockedUserIds: [],
+      createdAt: new Date().toISOString()
+    };
+    seedPresentationRole(profile, role);
+    openPresentationProfile(profile);
+  };
+
+  const resumePresentationProfile = (id: string) => {
+    const profile = presentationProfiles.find((item) => item.id === id);
+    if (profile) openPresentationProfile(profile);
   };
 
   const loginUser = async (identifier: string, password: string): Promise<UserAccount> => {
@@ -478,7 +671,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const logoutUser = () => {
-    saveApiToken(null);
+    if (!IS_PRESENTATION_MODE) saveApiToken(null);
     setCurrentUser(null);
     setActiveTab('RADAR');
   };
@@ -493,6 +686,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const toggleUserRole = (role: RadarRole) => {
     if (!currentUser) return;
     const has = currentUser.roles.includes(role);
+    if (IS_PRESENTATION_MODE && !has && role !== 'ADMIN') seedPresentationRole(currentUser, role);
     const next = has
       ? currentUser.roles.filter((r) => r !== role)
       : [...currentUser.roles, role];
@@ -939,39 +1133,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     let created = localCreated;
     let remoteDjSlot: Partial<DjSlot> | undefined;
-    try {
-      const response = await apiRequest<{ event: Partial<RadarEvent>; djSlot?: Partial<DjSlot> }>('/radar/events', {
-        method: 'POST',
-        body: JSON.stringify({
-          activityType: params.activityType || 'Événement',
-          title: params.title,
-          dateLabel: params.dateLabel,
-          commune: params.commune,
-          venueName: params.venueName,
-          genres: params.genres,
-          imageUrl: params.imageUrl,
-          description: params.description,
-          djRequestsEnabled: params.djRequestsEnabled,
-          djName: params.djName,
-          slotLabel: params.slotLabel,
-          tiers: params.tiers
-        })
-      });
-      created = {
-        ...localCreated,
-        ...response.event,
-        dateBucket: response.event.dateBucket || localCreated.dateBucket,
-        venueId: response.event.venueId || localCreated.venueId,
-        djIds: response.event.djIds || localCreated.djIds,
-        imageUrl: response.event.imageUrl || localCreated.imageUrl,
-        description: response.event.description || localCreated.description,
-        sectionTag: response.event.sectionTag || localCreated.sectionTag,
-        friendsGoingNames: response.event.friendsGoingNames || [],
-        tiers: response.event.tiers?.map((tier, index) => ({ ...localCreated.tiers[index], ...tier })) || localCreated.tiers
-      };
-      remoteDjSlot = response.djSlot;
-    } catch (error) {
-      if (!canUseLocalPreviewFallback(error)) throw error;
+    if (!IS_PRESENTATION_MODE) {
+      try {
+        const response = await apiRequest<{ event: Partial<RadarEvent>; djSlot?: Partial<DjSlot> }>('/radar/events', {
+          method: 'POST',
+          body: JSON.stringify({
+            activityType: params.activityType || 'Événement',
+            title: params.title,
+            dateLabel: params.dateLabel,
+            commune: params.commune,
+            venueName: params.venueName,
+            genres: params.genres,
+            imageUrl: params.imageUrl,
+            description: params.description,
+            djRequestsEnabled: params.djRequestsEnabled,
+            djName: params.djName,
+            slotLabel: params.slotLabel,
+            tiers: params.tiers
+          })
+        });
+        created = {
+          ...localCreated,
+          ...response.event,
+          dateBucket: response.event.dateBucket || localCreated.dateBucket,
+          venueId: response.event.venueId || localCreated.venueId,
+          djIds: response.event.djIds || localCreated.djIds,
+          imageUrl: response.event.imageUrl || localCreated.imageUrl,
+          description: response.event.description || localCreated.description,
+          sectionTag: response.event.sectionTag || localCreated.sectionTag,
+          friendsGoingNames: response.event.friendsGoingNames || [],
+          tiers: response.event.tiers?.map((tier, index) => ({ ...localCreated.tiers[index], ...tier })) || localCreated.tiers
+        };
+        remoteDjSlot = response.djSlot;
+      } catch (error) {
+        if (!canUseLocalPreviewFallback(error)) throw error;
+      }
     }
 
     setEvents((prev) => [created, ...prev.filter((event) => event.id !== created.id)]);
@@ -1053,6 +1249,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setAuthModalMode,
         loginUser,
         registerUser,
+        presentationProfiles,
+        createPresentationProfile,
+        resumePresentationProfile,
         logoutUser,
         updateUserProfile,
         toggleUserRole,

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Radio, User } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { IS_PRESENTATION_MODE } from '../../utils/appMode';
 
 export const BottomNav: React.FC = () => {
   const { activeTab, setActiveTab, currentUser, setIsAuthModalOpen, setAuthModalMode } = useApp();
@@ -41,7 +42,7 @@ export const BottomNav: React.FC = () => {
         >
           <User className="w-5 h-5" />
           <span className="text-[11px] font-heading font-semibold uppercase tracking-[0.04em]">
-            {currentUser ? 'Mon profil' : 'Connexion'}
+            {currentUser ? 'Mon profil' : IS_PRESENTATION_MODE ? 'Profil démo' : 'Connexion'}
           </span>
         </button>
       </div>

@@ -1,3 +1,5 @@
+import { APP_STATE_KEY, getAppStorage, IS_PRESENTATION_MODE } from './appMode';
+
 export type WalletMovementKind = 'RECHARGE' | 'TICKET' | 'PRODUIT' | 'TRANSFERT' | 'RETRAIT';
 export type WalletMovementStatus = 'CONFIRMÉ' | 'EN ATTENTE';
 
@@ -60,14 +62,14 @@ export interface BusinessDashboardStore {
   standOpen: Record<string, boolean>;
 }
 
-const STORE_KEY = 'radar_fever_business_v1';
+const STORE_KEY = IS_PRESENTATION_MODE ? 'radar_fever_presentation_business_v1' : 'radar_fever_business_v1';
 
 export const createLocalId = (prefix: string) =>
   `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 export function readBusinessStore(): BusinessDashboardStore {
   try {
-    const raw = localStorage.getItem(STORE_KEY);
+    const raw = getAppStorage().getItem(STORE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<BusinessDashboardStore>;
       return {
@@ -91,7 +93,7 @@ export function findLocalAccount(identifier: string): { id: string; roles: strin
     const key = normalized.includes('@')
       ? `email:${normalized.toLowerCase()}`
       : `phone:${normalized.replace(/\D/g, '')}`;
-    const raw = localStorage.getItem('radar_fever_state_v1_role_index');
+    const raw = getAppStorage().getItem(`${APP_STATE_KEY}_role_index`);
     const index = raw ? JSON.parse(raw) as Record<string, { id: string; roles: string[] }> : {};
     return index[key] || null;
   } catch {
@@ -107,7 +109,7 @@ export function getWalletBalance(store: BusinessDashboardStore, userId: string):
 
 export function writeBusinessStore(store: BusinessDashboardStore): void {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(store));
+    getAppStorage().setItem(STORE_KEY, JSON.stringify(store));
   } catch {
     // Avoid breaking the interface when storage is unavailable.
   }

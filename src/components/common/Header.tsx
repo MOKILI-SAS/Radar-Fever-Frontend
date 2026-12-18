@@ -2,6 +2,7 @@ import React from 'react';
 import { User } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { RadarFeverLogo } from './RadarFeverLogo';
+import { IS_PRESENTATION_MODE } from '../../utils/appMode';
 
 export const Header: React.FC = () => {
   const { activeTab, setActiveTab, currentUser, setIsAuthModalOpen, setAuthModalMode } = useApp();
@@ -45,7 +46,7 @@ export const Header: React.FC = () => {
           ) : (
             <>
               <User className="w-3.5 h-3.5 text-[#FF2E4D]" />
-              <span>Connexion</span>
+              <span>{IS_PRESENTATION_MODE ? 'Profil démo' : 'Connexion'}</span>
             </>
           )}
         </button>
