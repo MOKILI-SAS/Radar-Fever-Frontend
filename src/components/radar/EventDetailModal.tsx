@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { formatCDF, formatUSD } from '../../utils/formatters';
+import { convertCDFToUSD, formatCDF, formatUSD } from '../../utils/formatters';
 import { readBusinessStore, writeBusinessStore } from '../../utils/dashboardStore';
+import { EventSongRequests } from './EventSongRequests';
 import {
-  X,
+  ArrowLeft,
   Calendar,
   MapPin,
   Users,
@@ -29,15 +30,17 @@ export const EventDetailModal: React.FC = () => {
     reportContent,
     blockUser,
     currentUser,
+    djSlots,
+    events,
   } = useApp();
 
-  const [subTab, setSubTab] = useState<'INFOS' | 'COMMUNITY'>('INFOS');
+  const [subTab, setSubTab] = useState<'INFOS' | 'SONGS' | 'COMMUNITY'>('INFOS');
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [moderationMsg, setModerationMsg] = useState<string | null>(null);
 
   if (!selectedEventForDetail) return null;
 
-  const ev = selectedEventForDetail;
+  const ev = events.find((event) => event.id === selectedEventForDetail.id) || selectedEventForDetail;
   const organizer = entities.find((e) => e.id === ev.organizerId);
   const eventDjs = entities.filter((e) => ev.djIds.includes(e.id));
   const eventAnnouncements = announcements.filter(
@@ -45,7 +48,9 @@ export const EventDetailModal: React.FC = () => {
   );
 
   const handleInviteFriends = async () => {
-    const shareText = `Viens avec moi à ${ev.title} (${ev.dateLabel} · ${ev.commune}) sur RADAR FEVER ! ${window.location.origin}`;
+    const link = new URL(window.location.href);
+    link.searchParams.set('event', ev.id);
+    const shareText = `Viens avec moi à ${ev.title} (${ev.dateLabel} · ${ev.commune}) sur RADAR FEVER ! ${link.toString()}`;
     if (navigator.clipboard?.writeText) {
       try {
         await navigator.clipboard.writeText(shareText);
@@ -58,27 +63,16 @@ export const EventDetailModal: React.FC = () => {
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80"
-      onClick={() => setSelectedEventForDetail(null)}
-      role="dialog"
-      aria-modal="true"
-    >
+    <article className="mx-auto max-w-5xl space-y-4 px-4 py-5 sm:px-6">
+      <button type="button" onClick={() => setSelectedEventForDetail(null)} className="btn-rf-secondary text-xs">
+        <ArrowLeft className="h-4 w-4" /> Retour au Radar
+      </button>
       <div
-        className="w-full max-w-2xl bg-[#1A1A1A] border border-[#2B2B2B] rounded-3xl overflow-hidden text-white max-h-[92vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
+        className="w-full bg-[#1A1A1A] border border-[#2B2B2B] rounded-3xl text-white flex flex-col"
       >
         {/* Top Photo (aucun degrade) */}
-        <div className="relative h-48 sm:h-56 bg-[#0A0A0A] shrink-0">
+        <div className="relative h-48 sm:h-64 bg-[#0A0A0A] shrink-0 overflow-hidden rounded-t-3xl">
           <img src={ev.imageUrl} alt={ev.title} className="w-full h-full object-cover" />
-          <button
-            type="button"
-            onClick={() => setSelectedEventForDetail(null)}
-            className="absolute top-3 right-3 w-9 h-9 rounded-full bg-[#0A0A0A] border border-[#2B2B2B] text-white flex items-center justify-center hover:bg-[#2B2B2B]"
-            aria-label="Fermer"
-          >
-            <X className="w-4 h-4" />
-          </button>
           {ev.isAlmostSoldOut && (
             <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-[#FFB020] text-[#0A0A0A] text-xs font-semibold">
               Presque complet
@@ -109,6 +103,7 @@ export const EventDetailModal: React.FC = () => {
           <div className="flex gap-2 pt-2 overflow-x-auto no-scrollbar">
             {[
               { id: 'INFOS' as const, label: 'Infos & Billets' },
+              ...(ev.djRequestsEnabled ? [{ id: 'SONGS' as const, label: 'Demandes au DJ' }] : []),
               { id: 'COMMUNITY' as const, label: `Communauté (${eventAnnouncements.length})` }
             ].map((t) => (
               <button
@@ -128,10 +123,16 @@ export const EventDetailModal: React.FC = () => {
         </div>
 
         {/* Contenu scrollable */}
-        <div className="p-5 overflow-y-auto flex-1 space-y-5">
+        <div className="p-5 flex-1 space-y-5">
           {subTab === 'INFOS' && (
             <>
               <p className="text-sm text-[#A3A3A3] leading-relaxed">{ev.description}</p>
+              <div className="rounded-2xl border border-[#2B2B2B] bg-[#0A0A0A] p-4">
+                <h3 className="font-semibold text-white">Lieu de l’événement</h3>
+                <p className="mt-1 text-sm text-[#A3A3A3]">{ev.venueName} · {ev.commune}, Kinshasa</p>
+                <a className="mt-2 inline-flex text-xs font-semibold text-white underline underline-offset-4" target="_blank" rel="noopener noreferrer"
+                  href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(`${ev.venueName}, ${ev.commune}, Kinshasa`)}`}>Voir sur la carte</a>
+              </div>
 
               {/* Amis qui y vont + Inviter */}
               <div className="p-3.5 rounded-2xl bg-[#0A0A0A] border border-[#2B2B2B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -167,21 +168,22 @@ export const EventDetailModal: React.FC = () => {
                   Organisateur &amp; Line-up
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {organizer && (
+                  {organizer && <>
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedEntityProfile(organizer);
-                        setSelectedEventForDetail(null);
                       }}
                       className="px-3.5 py-2 rounded-xl bg-[#0A0A0A] border border-[#2B2B2B] hover:border-white text-xs text-white flex items-center gap-2"
                     >
                       <span className="font-semibold">{organizer.name}</span>
-                      <span className="text-[#A3A3A3]">
-                        {followedEntityIds.includes(organizer.id) ? '· Abonné' : '· + Suivre'}
-                      </span>
+                      <span className="text-[#A3A3A3]">Profil</span>
                     </button>
-                  )}
+                    <button type="button" onClick={() => toggleFollowEntity(organizer.id)} aria-pressed={followedEntityIds.includes(organizer.id)}
+                      className="rounded-xl border border-[#2B2B2B] bg-[#0A0A0A] px-3.5 py-2 text-xs text-white hover:border-white">
+                      {followedEntityIds.includes(organizer.id) ? 'Abonné' : 'Suivre l’organisateur'}
+                    </button>
+                  </>}
 
                   {eventDjs.map((dj) => (
                     <button
@@ -203,6 +205,12 @@ export const EventDetailModal: React.FC = () => {
                   ))}
                 </div>
               </div>
+              {djSlots.some((slot) => slot.eventId === ev.id) && <section className="space-y-2">
+                <h3 className="text-xs font-heading uppercase text-[#A3A3A3]">Horaires des DJ</h3>
+                {djSlots.filter((slot) => slot.eventId === ev.id).map((slot) => <div key={slot.id} className="flex flex-wrap justify-between gap-2 rounded-xl border border-[#2B2B2B] bg-[#0A0A0A] p-3 text-sm">
+                  <span className="font-semibold text-white">{slot.djName}</span><span className="text-[#A3A3A3]">{slot.slotLabel}</span>
+                </div>)}
+              </section>}
 
               {/* Categories de billets avec quotas & date de fin */}
               <div className="space-y-2.5">
@@ -223,7 +231,7 @@ export const EventDetailModal: React.FC = () => {
                     </div>
                     <div className="text-right shrink-0">
                       <div className="rf-price text-white tnum">{formatCDF(tier.priceCDF)}</div>
-                      <div className="text-[11px] text-[#A3A3A3] tnum">{formatUSD(tier.priceUSD)}</div>
+                      <div className="text-[11px] text-[#A3A3A3] tnum">{formatUSD(convertCDFToUSD(tier.priceCDF))}</div>
                     </div>
                   </div>
                 ))}
@@ -234,6 +242,8 @@ export const EventDetailModal: React.FC = () => {
               </div>
             </>
           )}
+
+          {subTab === 'SONGS' && <EventSongRequests eventId={ev.id} />}
 
           {subTab === 'COMMUNITY' && (
             <div className="space-y-4">
@@ -312,7 +322,7 @@ export const EventDetailModal: React.FC = () => {
         </div>
 
         {/* Footer Sticky CTA */}
-        <div className="p-4 sm:p-5 bg-[#0A0A0A] border-t border-[#2B2B2B] flex items-center justify-between gap-4 shrink-0">
+        <div className="sticky bottom-0 z-20 rounded-b-3xl p-4 sm:p-5 bg-[#0A0A0A] border-t border-[#2B2B2B] flex items-center justify-between gap-4 shrink-0">
           <div>
             <span className="text-[11px] text-[#A3A3A3] block">Billets officiels</span>
             <span className="rf-price text-white tnum">dès {formatCDF(ev.priceFromCDF)}</span>
@@ -320,16 +330,15 @@ export const EventDetailModal: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              setSelectedEventForDetail(null);
               setSelectedEventForCheckout(ev);
             }}
             className="px-7 py-3 rounded-full bg-[#FF2E4D] text-[#0A0A0A] font-heading text-sm font-semibold uppercase tracking-[0.04em] hover:brightness-95"
           >
-            Chope ton billet
+            Réserver un billet
           </button>
         </div>
       </div>
-    </div>
+    </article>
   );
 };
 

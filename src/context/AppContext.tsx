@@ -27,6 +27,7 @@ import {
   DEFAULT_REFUND_POLICY
 } from '../data/mockData';
 import { generateUniqueQRToken } from '../utils/formatters';
+import { refreshDemoSongs } from '../data/demoLabels';
 import { apiRequest, canUseLocalPreviewFallback, saveApiToken } from '../utils/api';
 import { APP_STATE_KEY as STORAGE_KEY, getAppStorage, IS_PRESENTATION_MODE, PresentationRole } from '../utils/appMode';
 import { createLocalId, readBusinessStore, writeBusinessStore } from '../utils/dashboardStore';
@@ -259,7 +260,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!IS_PRESENTATION_MODE) return INITIAL_ENTITIES;
     try {
       const raw = getAppStorage().getItem(`${STORAGE_KEY}_entities`);
-      return raw ? JSON.parse(raw) as FollowableEntity[] : INITIAL_ENTITIES;
+      return raw ? (JSON.parse(raw) as FollowableEntity[]).map((entity) => entity.id === 'ent-dj-2' && entity.name === 'Maman Beya' ? { ...entity, name: 'DJ Sango Lumen' } : entity) : INITIAL_ENTITIES;
     } catch {
       return INITIAL_ENTITIES;
     }
@@ -293,7 +294,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [djSlots, setDjSlots] = useState<DjSlot[]>(() => {
     try {
       const raw = getAppStorage().getItem(`${STORAGE_KEY}_slots`);
-      return raw ? JSON.parse(raw) : INITIAL_DJ_SLOTS;
+      return raw ? (JSON.parse(raw) as DjSlot[]).map((slot) => slot.djId === 'ent-dj-2' && slot.djName === 'Maman Beya' ? { ...slot, djName: 'DJ Sango Lumen' } : slot) : INITIAL_DJ_SLOTS;
     } catch {
       return INITIAL_DJ_SLOTS;
     }
@@ -302,7 +303,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [songRequests, setSongRequests] = useState<SongRequest[]>(() => {
     try {
       const raw = getAppStorage().getItem(`${STORAGE_KEY}_requests`);
-      return raw ? JSON.parse(raw) : INITIAL_SONG_REQUESTS;
+      return raw ? refreshDemoSongs(JSON.parse(raw) as SongRequest[]) : INITIAL_SONG_REQUESTS;
     } catch {
       return INITIAL_SONG_REQUESTS;
     }

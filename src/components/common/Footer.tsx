@@ -24,7 +24,7 @@ export const Footer: React.FC = () => {
   };
 
   return (
-    <footer className="border-t border-[#2B2B2B] bg-[#0A0A0A] text-[#A3A3A3] py-12 px-4 sm:px-6 lg:px-8 pb-24 md:pb-12 mt-16">
+    <footer className="border-t border-[#2B2B2B] bg-[#0A0A0A] text-[#A3A3A3] pt-12 px-4 sm:px-6 lg:px-8 pb-12 mt-16">
       <div className="max-w-7xl mx-auto space-y-10">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
           <div className="space-y-4">
@@ -78,7 +78,6 @@ export const Footer: React.FC = () => {
               <li>Distributeurs officiels uniquement (QR nominatifs)</li>
               <li>Remboursement uniquement en cas d’annulation ou report</li>
               <li>Contrôle d’accès anti-passback en temps réel</li>
-              <li>Conformité Loi RDC n° 20/017 &amp; RGPD</li>
             </ul>
           </div>
         </div>

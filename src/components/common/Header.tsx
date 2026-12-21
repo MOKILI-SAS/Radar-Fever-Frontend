@@ -5,11 +5,12 @@ import { RadarFeverLogo } from './RadarFeverLogo';
 import { IS_PRESENTATION_MODE } from '../../utils/appMode';
 
 export const Header: React.FC = () => {
-  const { activeTab, setActiveTab, currentUser, setIsAuthModalOpen, setAuthModalMode } = useApp();
+  const { activeTab, setActiveTab, currentUser, setIsAuthModalOpen, setAuthModalMode, setSelectedEventForDetail } = useApp();
 
   const handleAccountClick = () => {
     if (currentUser) {
-      setActiveTab(activeTab === 'RADAR' || activeTab === 'SEARCH' ? 'ACCOUNT' : 'RADAR');
+      setSelectedEventForDetail(null);
+      setActiveTab((activeTab === 'RADAR' || activeTab === 'SEARCH') ? 'ACCOUNT' : 'RADAR');
       return;
     }
     setAuthModalMode('LOGIN');
@@ -22,6 +23,7 @@ export const Header: React.FC = () => {
         <button
           type="button"
           onClick={() => {
+            setSelectedEventForDetail(null);
             setActiveTab('RADAR');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
@@ -41,7 +43,7 @@ export const Header: React.FC = () => {
               <span className="w-5 h-5 rounded-full bg-[#FF2E4D] text-[#0A0A0A] flex items-center justify-center font-bold text-[11px]">
                 {currentUser.name.charAt(0).toUpperCase()}
               </span>
-              <span>{activeTab === 'RADAR' || activeTab === 'SEARCH' ? 'Mon profil' : 'Site public'}</span>
+              <span>{activeTab === 'RADAR' || activeTab === 'SEARCH' ? 'Mon profil' : 'Retour au Radar'}</span>
             </>
           ) : (
             <>

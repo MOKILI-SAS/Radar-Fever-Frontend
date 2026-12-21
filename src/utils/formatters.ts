@@ -1,6 +1,7 @@
 // Utilitaires de formatage RADAR FEVER (FC / USD & Dates Kinshasa)
 
-export const EXCHANGE_RATE_CDF = 2850;
+const configuredRate = Number(import.meta.env.VITE_CDF_PER_USD || 2850);
+export const EXCHANGE_RATE_CDF = Number.isFinite(configuredRate) && configuredRate > 0 ? configuredRate : 2850;
 
 export function formatCDF(amountCDF: number): string {
   return `${Math.round(amountCDF).toLocaleString('fr-FR').replace(/\u202f/g, ' ')} FC`;
@@ -12,6 +13,10 @@ export function formatUSD(amountUSD: number): string {
 
 export function convertUSDToCDF(amountUSD: number): number {
   return Math.round(amountUSD * EXCHANGE_RATE_CDF);
+}
+
+export function convertCDFToUSD(amountCDF: number): number {
+  return Math.round(amountCDF / EXCHANGE_RATE_CDF * 100) / 100;
 }
 
 export function formatTimeHHMM(isoDate?: string): string {

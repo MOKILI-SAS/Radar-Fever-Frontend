@@ -9,8 +9,7 @@ const activityLabel = (event: RadarEvent) =>
 export const FeaturedEventCarousel: React.FC<{
   events: RadarEvent[];
   onDetails: (event: RadarEvent) => void;
-  onTickets: (event: RadarEvent) => void;
-}> = ({ events, onDetails, onTickets }) => {
+}> = ({ events, onDetails }) => {
   const slides = events.slice(0, 5);
   const [activeIndex, setActiveIndex] = useState(0);
   const activeEvent = slides.length ? slides[activeIndex % slides.length] : null;
@@ -97,8 +96,8 @@ export const FeaturedEventCarousel: React.FC<{
             {activeEvent.description}
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button type="button" onClick={() => onTickets(activeEvent)} className="btn-rf-primary">
-              Réserver mon billet <span aria-hidden="true">→</span>
+            <button type="button" onClick={() => onDetails(activeEvent)} className="btn-rf-primary">
+              Voir l’événement <span aria-hidden="true">→</span>
             </button>
             <span className="text-sm font-semibold text-white tnum">Dès {formatCDF(activeEvent.priceFromCDF)}</span>
           </div>

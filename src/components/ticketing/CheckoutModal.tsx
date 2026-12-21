@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { RadarEvent, RadarTicket } from '../../types';
-import { formatCDF, formatUSD } from '../../utils/formatters';
+import { convertCDFToUSD, formatCDF, formatUSD } from '../../utils/formatters';
+import { cashlessForEvent } from '../../utils/productFeatures';
 import { TicketPassView } from './TicketPassView';
 import {
   X,
@@ -23,14 +24,14 @@ interface CheckoutModalProps {
 }
 
 export const CheckoutModal: React.FC<CheckoutModalProps> = ({ event, onClose }) => {
-  const { currentUser, buyTickets, setActiveTab } = useApp();
+  const { currentUser, buyTickets, setActiveTab, setSelectedEventForDetail } = useApp();
 
   const [selectedTierId, setSelectedTierId] = useState(event?.tiers[0]?.id || '');
   const [quantity, setQuantity] = useState(1);
   const [holderName, setHolderName] = useState(currentUser?.name || '');
   const [countryCode, setCountryCode] = useState(currentUser?.countryCode || '+243');
   const [phone, setPhone] = useState(
-    currentUser?.phone ? currentUser.phone.replace(/^\+\d+\s*/, '') : '821 821 865'
+    currentUser?.phone ? currentUser.phone.replace(/^\+\d+\s*/, '') : ''
   );
   const [email, setEmail] = useState(currentUser?.email || '');
   const [paymentMode, setPaymentMode] = useState<'MOBILE_MONEY' | 'CARD' | 'WALLET'>('MOBILE_MONEY');
@@ -40,11 +41,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ event, onClose }) 
   const [issuedTickets, setIssuedTickets] = useState<RadarTicket[]>([]);
   const [selectedTicketIdx, setSelectedTicketIdx] = useState(0);
 
+  useEffect(() => {
+    if (!event) return;
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [event, onClose]);
+
   if (!event) return null;
 
   const activeTier = event.tiers.find((t) => t.id === selectedTierId) || event.tiers[0];
   const totalCDF = (activeTier?.priceCDF || 0) * quantity;
-  const totalUSD = (activeTier?.priceUSD || 0) * quantity;
+  const totalUSD = convertCDFToUSD(totalCDF);
 
   const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,6 +167,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ event, onClose }) 
               type="button"
               onClick={() => {
                 onClose();
+                setSelectedEventForDetail(null);
                 setActiveTab('TICKETS');
               }}
               className="w-full py-3 rounded-full bg-[#FF2E4D] text-[#0A0A0A] font-heading text-sm font-semibold uppercase tracking-[0.04em] flex items-center justify-center gap-2"
@@ -199,7 +208,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ event, onClose }) 
                       <div className="rf-price text-base text-white tnum">
                         {formatCDF(tier.priceCDF)}
                       </div>
-                      <div className="text-[11px] text-[#A3A3A3] tnum">{formatUSD(tier.priceUSD)}</div>
+                      <div className="text-[11px] text-[#A3A3A3] tnum">{formatUSD(convertCDFToUSD(tier.priceCDF))}</div>
                     </div>
                   </button>
                 );
@@ -289,7 +298,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ event, onClose }) 
               <span className="block text-xs font-heading uppercase text-[#A3A3A3]">
                 Moyen de paiement (Mode démo client)
               </span>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className={`grid grid-cols-1 gap-2 ${cashlessForEvent(event.id) ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                 <button
                   type="button"
                   onClick={() => setPaymentMode('MOBILE_MONEY')}
@@ -314,7 +323,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ event, onClose }) 
                   <CreditCard className="w-4 h-4 text-[#FF2E4D]" />
                   <span>Carte Visa</span>
                 </button>
-                <button
+                {cashlessForEvent(event.id) && <button
                   type="button"
                   onClick={() => setPaymentMode('WALLET')}
                   disabled={!currentUser}
@@ -322,7 +331,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({ event, onClose }) 
                 >
                   <WalletCards className="w-4 h-4 text-[#FF2E4D]" />
                   <span>Portefeuille</span>
-                </button>
+                </button>}
               </div>
 
               {paymentMode === 'MOBILE_MONEY' && (

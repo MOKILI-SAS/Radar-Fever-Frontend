@@ -23,6 +23,7 @@ import { DjBoothView } from '../dj/DjBoothView';
 import { FestivalierSpace } from './FestivalierSpace';
 import { StandierView } from './StandierView';
 import { formatCDF, getWalletBalance, readBusinessStore } from '../../utils/dashboardStore';
+import { cashlessAvailable } from '../../utils/productFeatures';
 
 type DashboardSection = 'OVERVIEW' | 'FESTIVALIER' | 'TICKETS' | 'ORGANIZER' | 'DJ' | 'STANDIER' | 'PROFILE';
 
@@ -119,15 +120,16 @@ export const AccountView: React.FC = () => {
 
   const sections: Array<{ id: DashboardSection; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }> = [
     { id: 'OVERVIEW', label: 'Vue d’ensemble', icon: LayoutDashboard },
-    ...(hasRole('FESTIVALIER') ? [{ id: 'FESTIVALIER' as const, label: 'Portefeuille & Paiement', icon: WalletCards }] : []),
+    ...(hasRole('FESTIVALIER') ? [{ id: 'FESTIVALIER' as const, label: cashlessAvailable() ? 'Portefeuille & échanges' : 'Demandes & feedbacks', icon: WalletCards }] : []),
     { id: 'TICKETS', label: 'Mes Billets & Pass', icon: Ticket, badge: activeTicketsCount },
     ...(hasRole('ORGANIZER') ? [{ id: 'ORGANIZER' as const, label: 'Espace Organisateur', icon: CalendarDays }] : []),
     ...(hasRole('DJ') ? [{ id: 'DJ' as const, label: 'Écran DJ', icon: Disc3 }] : []),
-    ...(hasRole('STANDIER') ? [{ id: 'STANDIER' as const, label: 'Espace Standier', icon: Store }] : []),
+    ...(hasRole('STANDIER') && cashlessAvailable() ? [{ id: 'STANDIER' as const, label: 'Espace Standier', icon: Store }] : []),
     { id: 'PROFILE', label: 'Paramètres du Profil', icon: SlidersHorizontal }
   ];
 
   const goToSection = (next: DashboardSection) => {
+    if (next === 'DJ') { setActiveTab('DJ_BOOTH'); return; }
     setSection(next);
     if (activeTab !== 'ACCOUNT' && activeTab !== 'TICKETS' && activeTab !== 'ORGANIZER' && activeTab !== 'DJ_BOOTH') {
       setActiveTab('ACCOUNT');
@@ -321,10 +323,10 @@ const DashboardOverview: React.FC<{
   const { openPublishFlow } = useApp();
   const stats = [
     { label: 'Mes billets & places', value: ticketCount, detail: 'Billets valides ou déjà scannés', icon: Ticket },
-    ...(hasFestivalier ? [{ label: 'Solde portefeuille', value: formatCDF(walletBalance), detail: 'Disponible dans le portefeuille Radar', icon: WalletCards }] : []),
+      ...(hasFestivalier && cashlessAvailable() ? [{ label: 'Solde portefeuille', value: formatCDF(walletBalance), detail: 'Disponible dans le portefeuille Radar', icon: WalletCards }] : []),
     ...(hasOrganizer ? [{ label: 'Événements gérés', value: eventCount, detail: `${eventSales} billets vendus`, icon: CalendarDays }] : []),
     ...(hasDj ? [{ label: 'Créneaux DJ liés', value: djSlotCount, detail: 'Créneaux rattachés à ton profil', icon: Disc3 }] : []),
-    ...(hasStandier ? [{ label: 'CA brut stand', value: formatCDF(standSales), detail: 'Ventes des produits associés', icon: Store }] : [])
+      ...(hasStandier && cashlessAvailable() ? [{ label: 'CA brut stand', value: formatCDF(standSales), detail: 'Ventes des produits associés', icon: Store }] : [])
   ];
 
   return (
@@ -334,7 +336,7 @@ const DashboardOverview: React.FC<{
           <div className="min-w-0">
             <p className="text-[11px] font-heading font-semibold uppercase tracking-[0.08em] text-[#FF2E4D]">Tableau de bord RADAR FEVER</p>
             <h1 className="rf-h1 mt-1 text-white">Bienvenue, {userName}.</h1>
-            <p className="mt-1 text-sm text-[#A3A3A3]">Gère ton portefeuille, tes billets et les espaces liés à ton profil.</p>
+            <p className="mt-1 text-sm text-[#A3A3A3]">Retrouve tes billets et les outils liés à ton profil.</p>
             <p className="mt-3 text-xs text-white">{roleText}</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -429,8 +431,9 @@ const DashboardOverview: React.FC<{
       </section>
 
       <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {hasFestivalier && <div className="rounded-3xl border border-[#2B2B2B] bg-[#1A1A1A] p-5 sm:p-6"><p className="text-[10px] uppercase tracking-wide text-[#A3A3A3]">Solde portefeuille</p><h2 className="mt-1 rf-h2 text-white tnum">{formatCDF(walletBalance)}</h2><button type="button" onClick={onFestivalier} className="mt-4 btn-rf-secondary text-xs"><WalletCards className="h-4 w-4 text-[#FF2E4D]" /> Portefeuille &amp; paiement</button></div>}
-        {hasStandier && <div className="rounded-3xl border border-[#2B2B2B] bg-[#1A1A1A] p-5 sm:p-6"><p className="text-[10px] uppercase tracking-wide text-[#A3A3A3]">Espace standier</p><h2 className="mt-1 rf-h2 text-white tnum">{formatCDF(standSales)} brut</h2><button type="button" onClick={onStandier} className="mt-4 btn-rf-secondary text-xs"><Store className="h-4 w-4 text-[#FF2E4D]" /> Gérer mon stand</button></div>}
+        {hasFestivalier && !cashlessAvailable() && <div className="rounded-3xl border border-[#2B2B2B] bg-[#1A1A1A] p-5"><h2 className="rf-h2 text-white">Demandes &amp; feedbacks</h2><button type="button" onClick={onFestivalier} className="mt-4 btn-rf-secondary text-xs">Ouvrir mes échanges</button></div>}
+        {hasFestivalier && cashlessAvailable() && <div className="rounded-3xl border border-[#2B2B2B] bg-[#1A1A1A] p-5 sm:p-6"><p className="text-[10px] uppercase tracking-wide text-[#A3A3A3]">Solde portefeuille</p><h2 className="mt-1 rf-h2 text-white tnum">{formatCDF(walletBalance)}</h2><button type="button" onClick={onFestivalier} className="mt-4 btn-rf-secondary text-xs"><WalletCards className="h-4 w-4 text-[#FF2E4D]" /> Portefeuille &amp; paiement</button></div>}
+        {hasStandier && cashlessAvailable() && <div className="rounded-3xl border border-[#2B2B2B] bg-[#1A1A1A] p-5 sm:p-6"><p className="text-[10px] uppercase tracking-wide text-[#A3A3A3]">Espace standier</p><h2 className="mt-1 rf-h2 text-white tnum">{formatCDF(standSales)} brut</h2><button type="button" onClick={onStandier} className="mt-4 btn-rf-secondary text-xs"><Store className="h-4 w-4 text-[#FF2E4D]" /> Gérer mon stand</button></div>}
       </section>
 
       {hasDj && hasOrganizer && (

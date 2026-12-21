@@ -40,6 +40,7 @@ export type DateFilter = 'ALL' | 'TODAY' | 'WEEKEND' | 'THIS_WEEK';
 
 export type EventActivityType =
   | 'Événement'
+  | 'Soirée'
   | 'Donation'
   | 'Concert'
   | 'Festival'

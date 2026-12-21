@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { KinshasaCommune, MusicGenre } from '../../types';
+import { EventActivityType, KinshasaCommune, MusicGenre } from '../../types';
 import { formatCDF } from '../../utils/formatters';
 import { OrganizerBusinessView } from './OrganizerBusinessView';
 import {
@@ -59,6 +59,8 @@ export const OrganizerView: React.FC = () => {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [createError, setCreateError] = useState('');
   const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [activityType, setActivityType] = useState<EventActivityType>('Soirée');
   const [dateLabel, setDateLabel] = useState('SAM. 27 DÉC. · 22:00');
   const [commune, setCommune] = useState<Exclude<KinshasaCommune, 'Toutes les communes'>>('Gombe');
   const [venueName, setVenueName] = useState('La Terrasse du Fleuve');
@@ -94,13 +96,13 @@ export const OrganizerView: React.FC = () => {
     setCreateError('');
     try {
       const created = await createOrganizerEvent({
-        activityType: 'Événement',
+        activityType,
         title,
         dateLabel,
         commune,
         venueName,
         genres: [selectedGenre],
-        description: `Événement à ${venueName} (${commune}). Billets nominatifs QR RADAR FEVER.`,
+        description,
         imageUrl,
         djRequestsEnabled: djEnabled,
         djName,
@@ -119,6 +121,7 @@ export const OrganizerView: React.FC = () => {
       setSelectedEventId(created.id);
       setShowCreateForm(false);
       setTitle('');
+      setDescription('');
     } catch (error) {
       setCreateError(error instanceof Error ? error.message : 'Création de l’événement impossible.');
     }
@@ -205,6 +208,12 @@ export const OrganizerView: React.FC = () => {
         >
           <h2 className="rf-h2 text-white">Nouvel événement RADAR FEVER</h2>
           {createError && <p role="alert" className="rounded-xl border border-[#FF2E4D] bg-[#0A0A0A] px-4 py-3 text-sm text-white">{createError}</p>}
+          <div className="space-y-2">
+            <label htmlFor="event-description" className="block text-xs text-[#A3A3A3]">Description de l’événement *</label>
+            <textarea id="event-description" required rows={4} value={description} onChange={(e) => setDescription(e.target.value)}
+              placeholder="Présente ton événement, son programme et les informations utiles."
+              className="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0A0A] border border-[#2B2B2B] text-sm text-white" />
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs text-[#A3A3A3] mb-1">Nom de l’événement *</label>
@@ -226,6 +235,13 @@ export const OrganizerView: React.FC = () => {
                 onChange={(e) => setDateLabel(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0A0A] border border-[#2B2B2B] text-sm text-white focus:outline-none focus:border-[#FF2E4D]"
               />
+            </div>
+            <div>
+              <label htmlFor="event-type" className="block text-xs text-[#A3A3A3] mb-1">Type d’événement</label>
+              <select id="event-type" value={activityType} onChange={(e) => setActivityType(e.target.value as EventActivityType)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#0A0A0A] border border-[#2B2B2B] text-sm text-white">
+                {(['Événement', 'Concert', 'Festival', 'Soirée'] as const).map((type) => <option key={type}>{type}</option>)}
+              </select>
             </div>
             <div>
               <label className="block text-xs text-[#A3A3A3] mb-1">Commune de Kinshasa</label>

@@ -2,22 +2,20 @@ import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { KinshasaCommune, RadarEvent, EventActivityType, ActivityTypeFilter } from '../../types';
 import { formatCDF } from '../../utils/formatters';
-import { MapPin, Search, Users, Plus, ShieldCheck, Heart, Check } from 'lucide-react';
-import { TicketVerificationModal } from '../ticketing/TicketVerificationModal';
+import { MapPin, Search, Users, Plus, Heart, Check } from 'lucide-react';
 import { FeaturedEventCarousel } from './FeaturedEventCarousel';
+import { FEATURED_EVENT_IDS } from '../../utils/productFeatures';
 
 const ACTIVITY_TYPES: ActivityTypeFilter[] = [
   'Tous',
-  'Événement',
-  'Donation',
   'Concert',
   'Festival',
-  'Conférence',
-  'É-vote'
+  'Soirée'
 ];
 
 const getActivityType = (event: RadarEvent): EventActivityType =>
-  event.activityType || (event.sectionTag === 'FESTIVAL' ? 'Festival' : 'Concert');
+  event.activityType === 'Événement' && event.id === 'evt-kin-after-dark'
+    ? 'Soirée' : event.activityType || (event.sectionTag === 'FESTIVAL' ? 'Festival' : 'Concert');
 
 const getActivityAction = (type: EventActivityType) => {
   if (type === 'Donation') return 'Donner';
@@ -52,14 +50,14 @@ export const RadarFeedView: React.FC = () => {
     searchQuery,
     setSearchQuery,
     setActiveTab,
+    activeTab,
     openPublishFlow,
+    currentUser,
     setSelectedEventForDetail,
-    setSelectedEventForCheckout,
     setSelectedEntityProfile,
   } = useApp();
 
   const [quickSearch, setQuickSearch] = useState(searchQuery);
-  const [isTicketVerificationOpen, setIsTicketVerificationOpen] = useState(false);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,7 +96,7 @@ export const RadarFeedView: React.FC = () => {
       ? activeEvents.length
       : activeEvents.filter((event) => getActivityType(event) === type).length;
 
-  const featuredEvents = activeEvents.slice(0, 5);
+  const featuredEvents = FEATURED_EVENT_IDS.flatMap((id) => activeEvents.filter((event) => event.id === id));
 
   const followedEvents = activeEvents.filter(
     (ev) =>
@@ -192,7 +190,7 @@ export const RadarFeedView: React.FC = () => {
                 aria-pressed={isFollowed}
                 className={`px-3 py-1 rounded-full text-[11px] font-semibold shrink-0 inline-flex items-center gap-1 transition-colors ${
                   isFollowed
-                    ? 'bg-[#22C55E] text-[#0A0A0A]'
+                    ? 'bg-white border border-white text-[#0A0A0A]'
                     : 'bg-[#0A0A0A] border border-[#2B2B2B] text-white hover:border-white'
                 }`}
               >
@@ -208,7 +206,7 @@ export const RadarFeedView: React.FC = () => {
                   <span>·</span>
                   <span className="text-white font-medium inline-flex items-center gap-1">
                     <Users className="w-3 h-3 text-[#FF2E4D]" />
-                    <span>{ev.friendsGoingCount} amis y vont</span>
+                    <span>{ev.friendsGoingCount} {ev.friendsGoingCount === 1 ? 'ami y va' : 'amis y vont'}</span>
                   </span>
                 </>
               )}
@@ -229,7 +227,6 @@ export const RadarFeedView: React.FC = () => {
 
         <div className="px-4 pb-4 pt-3 border-t border-[#2B2B2B] flex items-center justify-between gap-3">
           <div>
-            <span className="text-[11px] text-[#A3A3A3] block">À partir de</span>
             <span className="rf-price text-white tnum">dès {formatCDF(ev.priceFromCDF)}</span>
           </div>
 
@@ -237,7 +234,7 @@ export const RadarFeedView: React.FC = () => {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              setSelectedEventForCheckout(ev);
+              setSelectedEventForDetail(ev);
             }}
             className="px-5 py-2.5 rounded-full bg-[#FF2E4D] text-[#0A0A0A] font-heading text-xs font-semibold uppercase tracking-[0.04em] hover:brightness-95 active:scale-95 transition-all"
           >
@@ -267,6 +264,7 @@ export const RadarFeedView: React.FC = () => {
             <Search className="w-4 h-4 text-[#A3A3A3] absolute left-4 top-3.5" />
             <input
               type="text"
+              autoFocus={activeTab === 'SEARCH'}
               value={quickSearch}
               onChange={(e) => setQuickSearch(e.target.value)}
               placeholder="Rechercher un événement, un DJ, un organisateur, une commune..."
@@ -282,23 +280,14 @@ export const RadarFeedView: React.FC = () => {
 
           <div className="flex shrink-0 flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center">
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setIsTicketVerificationOpen(true)}
-                className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#2B2B2B] bg-[#0A0A0A] px-3 text-white font-heading text-xs font-semibold uppercase tracking-[0.04em] transition-colors hover:border-[#A3A3A3] sm:gap-2 sm:px-4"
-              >
-                <ShieldCheck className="h-4 w-4 shrink-0 text-[#22C55E]" />
-                <span>Vérifier un billet</span>
-              </button>
-
-              <button
+              {currentUser?.roles.includes('ORGANIZER') && <button
                 type="button"
                 onClick={openPublishFlow}
                 className="inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#FF2E4D] bg-[#0A0A0A] px-3 font-heading text-xs font-semibold uppercase tracking-[0.04em] text-white transition-colors hover:bg-[#2B2B2B] sm:gap-2 sm:px-4"
               >
                 <Plus className="h-4 w-4 shrink-0 text-[#FF2E4D]" />
                 <span>Publier</span>
-              </button>
+              </button>}
             </div>
 
             <div className="flex h-11 min-w-0 items-center gap-2 rounded-full border border-[#2B2B2B] bg-[#0A0A0A] px-3.5 sm:order-first">
@@ -344,7 +333,6 @@ export const RadarFeedView: React.FC = () => {
         <FeaturedEventCarousel
           events={featuredEvents}
           onDetails={setSelectedEventForDetail}
-          onTickets={setSelectedEventForCheckout}
         />
       )}
 
@@ -401,7 +389,7 @@ export const RadarFeedView: React.FC = () => {
                         <span className="block text-sm font-semibold text-white truncate">{ent.name}</span>
                         <span className="block text-xs text-[#A3A3A3] truncate">{ent.subtitle}</span>
                       </span>
-                      <span className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 ${isFollowing ? 'bg-[#22C55E] text-[#0A0A0A]' : 'bg-[#0A0A0A] border border-[#2B2B2B] text-white'}`}>
+                        <span className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 ${isFollowing ? 'bg-white text-[#0A0A0A]' : 'bg-[#0A0A0A] border border-[#2B2B2B] text-white'}`}>
                         {isFollowing ? 'Abonné' : 'Profil'}
                       </span>
                     </button>
@@ -466,10 +454,6 @@ export const RadarFeedView: React.FC = () => {
         </div>
       )}
 
-      <TicketVerificationModal
-        isOpen={isTicketVerificationOpen}
-        onClose={() => setIsTicketVerificationOpen(false)}
-      />
     </div>
   );
 };

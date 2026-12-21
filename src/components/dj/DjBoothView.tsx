@@ -33,7 +33,7 @@ export const DjBoothView: React.FC = () => {
 
   const visibleRequests = activeSlot
     ? songRequests
-        .filter((r) => r.slotId === activeSlot.id && r.status !== 'REFUSED' && r.status !== 'EXPIRED')
+        .filter((r) => r.slotId === activeSlot.id && r.status !== 'REFUSED' && r.status !== 'EXPIRED' && r.status !== 'PLAYED')
         .sort((a, b) => {
           // Garder les titres deja joues en bas, les demandes actives en haut triees par votes puis anciennete
           if (a.status === 'PLAYED' && b.status !== 'PLAYED') return 1;
@@ -120,7 +120,7 @@ export const DjBoothView: React.FC = () => {
         </div>
       </div>
 
-      {/* File de demandes lisible a bout de bras */}
+      {/* File de demandes */}
       <div className="space-y-3">
         {visibleRequests.length === 0 ? (
           <div className="bg-[#1A1A1A] border border-[#2B2B2B] rounded-3xl p-10 text-center text-[#A3A3A3]">
@@ -198,6 +198,12 @@ export const DjBoothView: React.FC = () => {
           ))
         )}
       </div>
+
+      <details className="rounded-2xl border border-[#2B2B2B] bg-[#1A1A1A] p-5">
+        <summary className="cursor-pointer font-semibold text-white">Historique des titres joués</summary>
+        {songRequests.filter((request) => request.slotId === activeSlot?.id && request.status === 'PLAYED').map((request) =>
+          <p key={request.id} className="mt-3 text-sm text-[#A3A3A3]">{request.title} · {request.artist} · {request.playedAt}</p>)}
+      </details>
 
       <section className="grid gap-4 xl:grid-cols-2">
         <form onSubmit={sendMessage} className="rounded-3xl border border-[#2B2B2B] bg-[#1A1A1A] p-5 sm:p-6 space-y-3">

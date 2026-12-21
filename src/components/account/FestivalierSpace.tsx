@@ -3,6 +3,7 @@ import { ArrowDownToLine, ArrowLeftRight, Camera, Check, CircleAlert, Disc3, Dow
 import { ActivityTypeFilter, MusicGenre, RadarEvent, UserAccount } from '../../types';
 import { DJ_TRACK_CATALOG } from '../../data/mockData';
 import { useApp } from '../../context/AppContext';
+import { cashlessAvailable } from '../../utils/productFeatures';
 import { TicketVerificationModal } from '../ticketing/TicketVerificationModal';
 import {
   BusinessDashboardStore,
@@ -36,7 +37,7 @@ export const FestivalierSpace: React.FC<{
 }> = ({ currentUser, events, onTickets }) => {
   const { tickets, djSlots, songRequests, hasScannedTicketForEvent, submitOrVoteSongRequest, voteSongRequest } = useApp();
   const [store, setStore] = useState(readBusinessStore);
-  const [tab, setTab] = useState<FestivalierTab>('WALLET');
+  const [tab, setTab] = useState<FestivalierTab>(cashlessAvailable() ? 'WALLET' : 'FEEDBACK');
   const [amount, setAmount] = useState('25000');
   const [recipient, setRecipient] = useState('');
   const [feedbackEventId, setFeedbackEventId] = useState('');
@@ -220,7 +221,7 @@ export const FestivalierSpace: React.FC<{
     { id: 'FEEDBACK', label: 'Écrire à un organisateur', icon: Send },
     { id: 'VERIFY', label: 'Vérifier un billet', icon: ShieldCheck },
     { id: 'HISTORY', label: 'Historique des reçus', icon: ArrowDownToLine }
-  ];
+  ].filter((item) => cashlessAvailable() || ['SONGS', 'FEEDBACK'].includes(item.id)) as Array<{ id: FestivalierTab; label: string; icon: React.ComponentType<{ className?: string }> }>;
 
   return (
     <div className="space-y-4">
@@ -228,8 +229,8 @@ export const FestivalierSpace: React.FC<{
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A3A3A3]">Espace personnel &amp; festivalier</p>
-            <h1 className="rf-h1 mt-1 text-white">Portefeuille &amp; billets</h1>
-            <p className="mt-1 text-xs text-[#A3A3A3]">Solde disponible <span className="ml-1 font-semibold text-white tnum">{formatCDF(balance)}</span></p>
+            <h1 className="rf-h1 mt-1 text-white">{cashlessAvailable() ? 'Portefeuille & billets' : 'Demandes & feedbacks'}</h1>
+            {cashlessAvailable() && <p className="mt-1 text-xs text-[#A3A3A3]">Solde disponible <span className="ml-1 font-semibold text-white tnum">{formatCDF(balance)}</span></p>}
           </div>
           <button type="button" onClick={onTickets} className="btn-rf-primary text-xs"><Ticket className="h-4 w-4" /> Mes billets</button>
         </div>
