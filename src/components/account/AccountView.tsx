@@ -467,6 +467,7 @@ const ProfileSettings: React.FC = () => {
   const [phone, setPhone] = useState(currentUser?.phone || '');
   const [email, setEmail] = useState(currentUser?.email || '');
   const [avatarUrl, setAvatarUrl] = useState(currentUser?.avatarUrl || '');
+  const [avatarError, setAvatarError] = useState('');
   const [saved, setSaved] = useState(false);
 
   if (!currentUser) return null;
@@ -489,8 +490,14 @@ const ProfileSettings: React.FC = () => {
   const handleAvatarUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    setAvatarError('');
     const reader = new FileReader();
-    reader.onloadend = () => updateUserProfile({ avatarUrl: reader.result as string });
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') return;
+      setAvatarUrl(reader.result);
+      updateUserProfile({ avatarUrl: reader.result });
+    };
+    reader.onerror = () => setAvatarError('Impossible de lire cette image. Choisis un autre fichier.');
     reader.readAsDataURL(file);
   };
 
@@ -577,9 +584,11 @@ const ProfileSettings: React.FC = () => {
           </label>
         </div>
 
-        <label className="block text-xs text-[#A3A3A3]">Photo de profil / avatar (URL)
-          <input type="url" value={avatarUrl} onChange={(event) => setAvatarUrl(event.target.value)} placeholder="https://..." className="mt-1 w-full rounded-xl border border-[#2B2B2B] bg-[#0A0A0A] px-3.5 py-2.5 text-sm text-white placeholder:text-[#A3A3A3]" />
+        <label className="block text-xs text-[#A3A3A3]">Photo de profil
+          <input type="file" accept="image/*" onChange={handleAvatarUpload}
+            className="mt-1 w-full cursor-pointer rounded-xl border border-[#2B2B2B] bg-[#0A0A0A] px-3.5 py-2.5 text-sm text-white file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#2B2B2B] file:px-3 file:py-1 file:text-white" />
         </label>
+        {avatarError && <p role="alert" className="text-xs text-[#FF2E4D]">{avatarError}</p>}
 
         <div>
           <span className="block text-xs text-[#A3A3A3] mb-2">Genres musicaux préférés</span>
