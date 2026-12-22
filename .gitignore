@@ -1,6 +1,9 @@
 node_modules/
 dist/
+dist-ssr/
 .env
-.env.*
-!.env.example
-*.tsbuildinfo
+.env.local
+*.local
+*.log
+tsconfig.tsbuildinfo
+.DS_Store
